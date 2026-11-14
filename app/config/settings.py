@@ -22,10 +22,12 @@ class Settings(BaseSettings):
     qdrant_url: str
     qdrant_api_key: str
 
-    zalo_app_id: str
-    zalo_app_secret: str
-    zalo_access_token: str
-    zalo_webhook_secret: str
+    # Zalo OA is an optional delivery channel: batch jobs (update/digest) must
+    # bootstrap without it. Empty values are rejected where Zalo is used.
+    zalo_app_id: str = ""
+    zalo_app_secret: str = ""
+    zalo_access_token: str = ""
+    zalo_webhook_secret: str = ""
 
     # --- LLM Config ---
     llm_primary_provider: str = Field(
