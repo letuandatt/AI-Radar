@@ -1,8 +1,13 @@
 """Public contracts and services for question answering."""
 
+from app.services.qa.context_assembler import ContextAssembler
+from app.services.qa.context_selector import ContextSelector
+from app.services.qa.context_validator import ContextValidator
 from app.services.qa.models import (
     AnswerValidationError,
     Candidate,
+    ContextBlock,
+    ContextPack,
     ContextValidationError,
     QAError,
     QANotFoundError,
@@ -19,7 +24,12 @@ from app.services.qa.semantic_searcher import SemanticSearcher
 __all__ = [
     "AnswerValidationError",
     "Candidate",
+    "ContextAssembler",
+    "ContextBlock",
+    "ContextPack",
+    "ContextSelector",
     "ContextValidationError",
+    "ContextValidator",
     "QAError",
     "QANotFoundError",
     "QARequestError",
