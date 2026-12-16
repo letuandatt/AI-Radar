@@ -18,10 +18,13 @@ from app.services.repository.query_models import KnowledgeDetailResponse
 logger = logging.getLogger(__name__)
 _MIN_REMAINING = 200
 _ELLIPSIS = " …"
+_SENTENCE_END = re.compile(r"[.!?](?=\s)|。|\n\n")
 
 
 def _normalize(text: str) -> str:
-    return re.sub(r"\n{3,}", "\n\n", text.replace("\r\n", "\n")).strip()
+    """Keep source wording and markup intact, normalizing only blank lines."""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    return re.sub(r"\n(?:[ \t]*\n)+", "\n\n", normalized).strip()
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -29,11 +32,21 @@ def _truncate(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
 
-    prefix = text[: limit - len(_ELLIPSIS)]
-    end = max(prefix.rfind(mark) + 1 for mark in (".", "!", "?", "。", "\n\n"))
-    if not end:
-        end = max((i for i, char in enumerate(prefix) if char.isspace()), default=0)
-    excerpt = prefix[:end].rstrip()
+    capacity = limit - len(_ELLIPSIS)
+    if capacity <= 0:
+        return ""
+
+    # Look one character beyond the cut to distinguish punctuation in e.g. URLs.
+    end = 0
+    for match in _SENTENCE_END.finditer(text, 0, capacity + 1):
+        if match.end() <= capacity:
+            end = match.end()
+    if end < 0.4 * limit:
+        # A short introductory sentence should not discard most of the budget.
+        end = capacity
+        while end > 0 and not text[end].isspace():
+            end -= 1
+    excerpt = text[:end].rstrip()
     return excerpt + _ELLIPSIS if excerpt else ""
 
 
@@ -98,8 +111,10 @@ class ContextAssembler:
                 logger.debug("Skipping unavailable knowledge item %.8s", candidate.knowledge_id)
                 continue
 
-            source_url = detail.source_url or candidate.source_url
-            if not source_url:
+            source_url = detail.source_url
+            if not source_url and candidate.knowledge_id != pinned_knowledge_id:
+                source_url = candidate.source_url
+            if not source_url or not source_url.strip():
                 continue
             limit = min(self._config.chars_per_item, remaining)
             text = _truncate(_normalize(detail.content_text), limit)
