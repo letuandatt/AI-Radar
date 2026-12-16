@@ -130,8 +130,7 @@ class RetrievalService:
             )
 
             logger.info(
-                "Retrieval completed: query='%s', method=%s, results=%d, time=%.1fms",
-                query[:50],
+                "Retrieval completed: method=%s, results=%d, time=%.1fms",
                 retrieval_method.value,
                 len(enriched_results),
                 elapsed_ms,
@@ -141,7 +140,7 @@ class RetrievalService:
         except (RetrievalQueryTooLongError, InvalidRetrievalMethodError):
             raise
         except Exception as e:
-            logger.error("Retrieval failed: %s", e)
+            logger.error("Retrieval failed: %s", type(e).__name__)
             raise RetrievalServiceUnavailableError(f"Retrieval failed: {e}") from e
 
     # ------------------------------------------------------------------
@@ -325,6 +324,7 @@ class RetrievalService:
                     title=ko.title,
                     source_url=ko.source_url,
                     content_snippet=snippet,
+                    content_hash=ko.content_hash,
                     source_type=ko.source_type,
                     source_name=ko.source_name,
                     published_at=ko.published_at,
