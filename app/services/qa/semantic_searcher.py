@@ -48,13 +48,9 @@ class SemanticSearcher:
         limit = min(top_k or self._config.default_top_k, self._config.max_top_k)
         fetch_k = limit * self._config.retrieve_multiplier
 
-        # Even without user filters, stale index entries must not consume top-k slots.
-        eligible = filters or BrowseQuery()
-        if analysis.time_range_days is not None and eligible.published_after is None:
-            after = self._clock().astimezone(UTC) - timedelta(days=analysis.time_range_days)
-            if eligible.published_before is not None and after > eligible.published_before:
-                return []
-            eligible = eligible.model_copy(update={"published_after": after})
+        eligible = self._eligible_query(analysis, filters or BrowseQuery())
+        if eligible is None:
+            return []
 
         try:
             candidate_ids = self._browse.matching_ids(eligible)
@@ -76,9 +72,22 @@ class SemanticSearcher:
             self._to_candidate(row) for row in response.results if row.knowledge_id in candidate_ids
         ][:fetch_k]
 
+    def _eligible_query(self, analysis: QueryAnalysis, filters: BrowseQuery) -> BrowseQuery | None:
+        """Share a single time window across both branches. None means no overlap."""
+        if filters.published_after is not None or analysis.time_range_days is None:
+            return filters
+
+        now = self._clock()
+        if now.utcoffset() is None:
+            raise ValueError("Search clock must be timezone-aware")
+        after = now.astimezone(UTC) - timedelta(days=analysis.time_range_days)
+        if filters.published_before is not None and after > filters.published_before:
+            return None
+        return filters.model_copy(update={"published_after": after})
+
     @staticmethod
     def _build_filter(analysis: QueryAnalysis, filters: BrowseQuery) -> MetadataFilter | None:
-        # Explicit eligibility is shared with BM25. Model-inferred sources are not binding.
+        # Only explicit source filters restrict results. Multi-source OR is handled by browse.
         sources = filters.source_types
         metadata = MetadataFilter(
             source_type=sources[0] if len(sources) == 1 else None,
