@@ -1123,7 +1123,7 @@ class SQLiteKnowledgeStore:
     # ------------------------------------------------------------------
 
     def load_intelligence_inputs(self, start: str, end: str) -> dict[str, Any]:
-        """Read one UTC fetched cohort, saved prerequisites and recent patterns.
+        """Read one UTC fetched cohort and patterns observed before the day ended.
 
         The SQL guard band is trimmed with exact datetime comparisons before
         limiting to 30 ranked candidates. Missing prerequisites fail explicitly.
@@ -1180,15 +1180,59 @@ class SQLiteKnowledgeStore:
                 candidates.append(
                     {"item": obj, "analysis": analysis, "score": json.loads(score_row[0])}
                 )
-            patterns = conn.execute(
-                "SELECT payload_json, updated_at FROM discovered_patterns "
-                "ORDER BY julianday(updated_at) DESC, pattern_id LIMIT 10"
-            ).fetchall()
             return {
                 "total_items": total,
                 "candidates": candidates,
-                "patterns": [dict(json.loads(row[0]), observed_at=row[1]) for row in patterns],
+                "patterns": self._patterns_as_of(conn, upper),
             }
+
+    @staticmethod
+    def _patterns_as_of(conn: sqlite3.Connection, end: datetime) -> list[dict[str, Any]]:
+        """Select the latest observation per ID before the exclusive UTC day boundary."""
+        # save_pattern_records writes UTC ISO timestamps and one snapshot per UTC
+        # date. Seek by the daily key; julianday() rounds near-midnight instants.
+        cutoff = end.astimezone(timezone.utc)
+        rows = conn.execute(
+            """
+            WITH recent AS (
+                SELECT s.pattern_id, s.observed_at, s.payload_json
+                FROM discovered_patterns p
+                JOIN pattern_snapshots s ON s.rowid = (
+                    SELECT h.rowid FROM pattern_snapshots h
+                    WHERE h.pattern_id = p.pattern_id AND h.observation_date <= ?
+                      AND h.observed_at < ?
+                    ORDER BY h.observation_date DESC LIMIT 1
+                )
+                ORDER BY s.observed_at DESC, s.pattern_id LIMIT 10
+            )
+            SELECT pattern_id, observed_at, payload_json FROM recent
+            UNION ALL
+            SELECT p.pattern_id, p.updated_at, p.payload_json
+            FROM discovered_patterns p
+            WHERE NOT EXISTS (
+                SELECT 1 FROM pattern_snapshots h WHERE h.pattern_id = p.pattern_id
+            )
+            """,
+            (cutoff.date().isoformat(), cutoff.isoformat()),
+        )
+        # Only legacy rows with no history may use updated_at: the writer sets
+        # it to the observation time. first_detected cannot date a later payload.
+        eligible = []
+        for identity, stamp, payload in rows:
+            try:
+                observed = datetime.fromisoformat(stamp)
+                if observed.utcoffset() is None:
+                    raise ValueError("missing timezone")
+            except (TypeError, ValueError):
+                logger.warning("Skipping pattern_id=%s: unknown observation time", identity)
+                continue
+            if observed < end:
+                eligible.append((observed, identity, payload))
+        eligible.sort(key=lambda row: (-row[0].timestamp(), row[1]))
+        return [
+            dict(json.loads(payload), observed_at=observed.isoformat())
+            for observed, _, payload in eligible[:10]
+        ]
 
     def save_insights(self, records: list[dict[str, Any]], run: dict[str, Any]) -> None:
         """Atomically replace a report day, checking live citations and stale runs."""

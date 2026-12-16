@@ -269,10 +269,10 @@ def test_pattern_requires_its_persisted_evidence(environment):
         description="Observed recurrence",
         confidence=0.8,
         evidence_ids=["ko-0", "ko-1"],
-        first_detected=NOW,
+        first_detected=day_start(DAY),
         metrics={},
     )
-    access.save_discovered_patterns([pattern], NOW)
+    access.save_discovered_patterns([pattern], day_start(DAY))
     provider.structured_chat.return_value = InsightBatch(
         insights=[draft(insight_type="pattern", signal_ids=["pattern-1"])]
     )
@@ -307,12 +307,12 @@ def test_singleton_patterns_still_send_both_daily_articles(environment):
             description="...",
             confidence=0.8,
             evidence_ids=[f"ko-{i % 2}"],
-            first_detected=NOW,
+            first_detected=day_start(DAY),
             metrics={},
         )
         for i in range(10)
     ]
-    access.save_discovered_patterns(patterns, NOW)
+    access.save_discovered_patterns(patterns, day_start(DAY))
     provider.structured_chat.return_value = InsightBatch(insights=[])
     assert generator.generate_insights(DAY) == []
     provider.structured_chat.assert_called_once()
@@ -368,11 +368,11 @@ def test_pruned_references_are_rejected_and_prior_report_survives(environment, i
                 description="Observed twice",
                 confidence=0.5,
                 evidence_ids=["ko-0", "ko-2"],
-                first_detected=NOW,
+                first_detected=day_start(DAY),
                 metrics={},
             )
         ],
-        NOW,
+        day_start(DAY),
     )
     invalid = (
         draft(evidence_ids=["ko-0", "ko-2"])
