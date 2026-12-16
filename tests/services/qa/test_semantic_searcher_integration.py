@@ -10,6 +10,7 @@ from qdrant_client import QdrantClient, models
 
 from app.config.qa import QAConfig
 from app.services.qa.models import QAUnavailableError, QueryAnalysis
+from app.services.qa.ranking import RankingService
 from app.services.qa.semantic_searcher import SemanticSearcher
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.bootstrap import create_retrieval_service
@@ -76,11 +77,13 @@ def stack(tmp_path, monkeypatch):
         )
         assert store.delete_by_id(items[0].id)
         access = RepositoryAccessService(store)
+        policy = QAConfig(retrieve_multiplier=1)
         searcher = SemanticSearcher(
             create_retrieval_service(initializer),
             BrowseService(access, SQLiteBrowseStore(config.sqlite_path)),
             access,
-            QAConfig(retrieve_multiplier=1),
+            policy,
+            RankingService(policy, clock=lambda: NOW),
             clock=lambda: NOW,
         )
         yield searcher, items, embedding, initializer.bm25_index
@@ -144,3 +147,15 @@ def test_both_branches_down_is_not_an_empty_success(stack, monkeypatch, caplog):
     with pytest.raises(QAUnavailableError):
         searcher.search(question("private question"))
     assert "private question" not in caplog.text
+
+
+def test_ranked_context_does_not_restore_deleted_or_expired_related_items(stack):
+    searcher, items, _, _ = stack
+    context_id = items[2].id
+    rows = searcher.search_ranked(question("agents"), context_knowledge_id=context_id)
+    assert [(r.rank, r.candidate.knowledge_id) for r in rows] == [(1, context_id), (2, items[1].id)]
+    assert rows[0].candidate.retrieval_method == "context"
+    recent = searcher.search_ranked(
+        question("agents", recent=True), context_knowledge_id=context_id
+    )
+    assert [r.candidate.knowledge_id for r in recent] == [context_id]

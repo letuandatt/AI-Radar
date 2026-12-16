@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app.config.qa import QAConfig
 from app.services.qa.models import QueryAnalysis
+from app.services.qa.ranking import RankingService
 from app.services.qa.semantic_searcher import SemanticSearcher
 from app.services.repository.browse_models import BrowseQuery
 from app.services.repository.browse_service import BrowseService
@@ -30,7 +31,9 @@ def stack():
     browse.matching_ids.return_value = frozenset({"eligible"})
     retrieval = Mock(spec=RetrievalService)
     retrieval.search.return_value = RetrievalResponse(query="OpenAI")
-    service = SemanticSearcher(retrieval, browse, Mock(), QAConfig(), clock=lambda: NOW)
+    service = SemanticSearcher(
+        retrieval, browse, Mock(), QAConfig(), Mock(spec=RankingService), clock=lambda: NOW
+    )
     return service, browse, retrieval
 
 
@@ -106,6 +109,8 @@ def test_naive_dates_are_not_interpreted_in_server_local_time():
     naive = NOW.replace(tzinfo=None)
     with pytest.raises(ValidationError):
         BrowseQuery(published_after=naive)
-    service = SemanticSearcher(Mock(), Mock(), Mock(), QAConfig(), clock=lambda: naive)
+    service = SemanticSearcher(
+        Mock(), Mock(), Mock(), QAConfig(), Mock(spec=RankingService), clock=lambda: naive
+    )
     with pytest.raises(ValueError, match="timezone-aware"):
         service.search(analysis(time_range_days=7))

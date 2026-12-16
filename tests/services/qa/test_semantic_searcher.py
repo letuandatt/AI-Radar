@@ -7,6 +7,7 @@ import pytest
 
 from app.config.qa import QAConfig
 from app.services.qa.models import Candidate, QARequestError, QAUnavailableError, QueryAnalysis
+from app.services.qa.ranking import RankingService
 from app.services.qa.semantic_searcher import SemanticSearcher
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_models import BrowseQuery
@@ -31,7 +32,12 @@ def search_stack():
     browse = Mock(spec=BrowseService)
     browse.matching_ids.return_value = frozenset({"a", "b"})
     access = Mock(spec=RepositoryAccessService)
-    return SemanticSearcher(retrieval, browse, access, QAConfig()), retrieval, browse, access
+    return (
+        SemanticSearcher(retrieval, browse, access, QAConfig(), Mock(spec=RankingService)),
+        retrieval,
+        browse,
+        access,
+    )
 
 
 def test_preserves_order_provenance_and_raw_scores_without_extra_reads(search_stack):
@@ -111,7 +117,7 @@ def test_search_errors_are_safe_and_distinct_from_zero_hits(search_stack, failur
 def test_never_returns_ineligible_or_excess_rows(search_stack):
     _, retrieval, browse, access = search_stack
     config = QAConfig(default_top_k=1, retrieve_multiplier=1)
-    service = SemanticSearcher(retrieval, browse, access, config)
+    service = SemanticSearcher(retrieval, browse, access, config, Mock(spec=RankingService))
     retrieval.search.return_value = RetrievalResponse(
         query="agents",
         results=[RetrievalResult(knowledge_id=k, title=k) for k in ("old", "b", "a")],
