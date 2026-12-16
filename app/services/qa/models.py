@@ -133,7 +133,11 @@ class Candidate:
 
 @dataclass(frozen=True)
 class RankedCandidate:
-    """A candidate ranked relative to this request's result set."""
+    """A candidate ranked relative to this request's result set.
+
+    The immutable, 1-based rank identifies the original ranking position.
+    Context selection preserves it even when filtering leaves gaps.
+    """
 
     candidate: Candidate
     relevance_score: float
