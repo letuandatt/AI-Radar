@@ -270,10 +270,9 @@ class FusionRetriever:
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
         logger.info(
-            "Hybrid search completed: query='%s', "
+            "Hybrid search completed: "
             "vector=%d, bm25=%d, fused=%d, deduped=%d, final=%d, "
             "elapsed=%.1fms",
-            query[:50],
             len(vector_results),
             len(bm25_results),
             len(fused),
@@ -319,13 +318,13 @@ class FusionRetriever:
             try:
                 vector_results = vector_future.result(timeout=30.0)
             except Exception as e:
-                logger.error("Vector search failed: %s", e)
+                logger.error("Vector search failed: %s", type(e).__name__)
                 failures.append(e)
 
             try:
                 bm25_results = bm25_future.result(timeout=30.0)
             except Exception as e:
-                logger.error("BM25 search failed: %s", e)
+                logger.error("BM25 search failed: %s", type(e).__name__)
                 failures.append(e)
 
         if len(failures) == 2:

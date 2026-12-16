@@ -98,18 +98,14 @@ class MetadataFilterEngine:
             metadata_filter.published_after is not None
             or metadata_filter.published_before is not None
         ):
-            range_params: dict = {}
-
-            if metadata_filter.published_after is not None:
-                range_params["gte"] = metadata_filter.published_after.timestamp()
-
-            if metadata_filter.published_before is not None:
-                range_params["lte"] = metadata_filter.published_before.timestamp()
-
+            # QdrantVectorStore.build_payload stores ISO datetimes, not epoch numbers.
             must_conditions.append(
                 qdrant_models.FieldCondition(
                     key="published_at",
-                    range=qdrant_models.Range(**range_params),
+                    range=qdrant_models.DatetimeRange(
+                        gte=metadata_filter.published_after,
+                        lte=metadata_filter.published_before,
+                    ),
                 )
             )
 
