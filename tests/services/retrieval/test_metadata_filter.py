@@ -97,7 +97,7 @@ class TestBuildQdrantFilter:
         assert len(condition.match.any) == 3
 
     def test_range_filter_published_after(self, engine) -> None:
-        """published_after produces Range with gte as Unix timestamp."""
+        """published_after produces an inclusive datetime lower bound."""
         now = datetime.now(timezone.utc)
         metadata_filter = MetadataFilter(published_after=now)
         result = engine.build_qdrant_filter(metadata_filter)
@@ -105,11 +105,12 @@ class TestBuildQdrantFilter:
         assert result is not None
         condition = result.must[0]
         assert condition.key == "published_at"
-        assert condition.range.gte == now.timestamp()
+        assert isinstance(condition.range, qdrant_models.DatetimeRange)
+        assert condition.range.gte == now
         assert condition.range.lte is None
 
     def test_range_filter_published_before(self, engine) -> None:
-        """published_before produces Range with lte as Unix timestamp."""
+        """published_before produces an inclusive datetime upper bound."""
         now = datetime.now(timezone.utc)
         metadata_filter = MetadataFilter(published_before=now)
         result = engine.build_qdrant_filter(metadata_filter)
@@ -117,11 +118,12 @@ class TestBuildQdrantFilter:
         assert result is not None
         condition = result.must[0]
         assert condition.key == "published_at"
-        assert condition.range.lte == now.timestamp()
+        assert isinstance(condition.range, qdrant_models.DatetimeRange)
+        assert condition.range.lte == now
         assert condition.range.gte is None
 
     def test_range_filter_both_bounds(self, engine) -> None:
-        """published_after + published_before produces Range with gte and lte."""
+        """published_after + published_before produces inclusive datetime bounds."""
         now = datetime.now(timezone.utc)
         before = now - timedelta(days=7)
 
@@ -134,8 +136,9 @@ class TestBuildQdrantFilter:
         assert result is not None
         condition = result.must[0]
         assert condition.key == "published_at"
-        assert condition.range.gte == before.timestamp()
-        assert condition.range.lte == now.timestamp()
+        assert isinstance(condition.range, qdrant_models.DatetimeRange)
+        assert condition.range.gte == before
+        assert condition.range.lte == now
 
     def test_has_url_true(self, engine) -> None:
         """has_url=True produces must_not IsEmptyCondition."""
