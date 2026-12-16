@@ -1,0 +1,142 @@
+"""QA contracts shared across analysis, retrieval and context construction."""
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal, Self
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+from app.config.importance import Unit
+from app.config.qa import QAConfig
+
+SUPPORTED_SOURCE_TYPES = ("rss", "github", "huggingface")
+MAX_KEYWORDS = 8
+Intent = Literal["find", "explain", "compare", "latest", "other"]
+
+
+class QAError(Exception):
+    """Expected QA failure with a message safe to expose to callers."""
+
+
+class QARequestError(QAError):
+    """Invalid user request."""
+
+
+class QANotFoundError(QAError):
+    """The requested context item does not exist."""
+
+
+class QAUnavailableError(QAError):
+    """A required provider or retrieval service is unavailable."""
+
+
+class ContextValidationError(QAError):
+    """Context failed structural validation."""
+
+
+class AnswerValidationError(QAError):
+    """An answer failed grounding or citation validation."""
+
+
+class QueryAnalysisOutput(BaseModel):
+    """Bounded provider output without trusted request metadata."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+
+    normalized_query: str = Field(min_length=1, max_length=1000)
+    keywords: list[str] = Field(default_factory=list, max_length=MAX_KEYWORDS)
+    entities: list[str] = Field(default_factory=list, max_length=8)
+    source_types: list[str] = Field(default_factory=list, max_length=4)
+    time_range_days: int | None = Field(default=None, ge=1, le=3650)
+    intent: Intent = "find"
+    confidence: Unit
+
+
+# A request for the "latest" news alone does not specify a lookback window.
+_TIME_WINDOW = re.compile(
+    r"\b(?P<count>\d+)[ -]*(?P<unit>days?|weeks?|ngày|tuần)\b"
+    r"|\b\d+[ -]*(?:months?|years?|tháng|năm)\b"
+    r"|\b(?:one|a|một) (?:day|week|month|year|ngày|tuần|tháng|năm)\b"
+    r"|\b(?:last|past|this|previous)\s+(?:day|week|month|year)\b"
+    r"|\b(?:tuần|tháng|năm)\s+(?:này|qua|trước)\b"
+    r"|\b(?:today|yesterday|hôm nay|hôm qua)\b",
+    re.IGNORECASE,
+)
+
+
+class QueryAnalysis(QueryAnalysisOutput):
+    """Validated search input including the original question and local provenance."""
+
+    question: str = Field(min_length=1)
+    # Fallback preserves the full question, even with a raised request limit.
+    normalized_query: str = Field(min_length=1)
+    confidence: Unit = 0.0
+    used_fallback: bool = False
+    analyzed_at: AwareDatetime
+
+    @field_validator("keywords")
+    @classmethod
+    def clean_keywords(cls, values: list[str]) -> list[str]:
+        """Retain distinct nonempty keywords in first-seen order."""
+        return list(dict.fromkeys(value.lower() for value in values if value))
+
+    @field_validator("source_types")
+    @classmethod
+    def allowed_sources(cls, values: list[str]) -> list[str]:
+        """Discard unsupported provider guesses without rejecting a useful query."""
+        return list(dict.fromkeys(v for v in values if v in SUPPORTED_SOURCE_TYPES))
+
+    @model_validator(mode="after")
+    def check_query(self, info: ValidationInfo) -> Self:
+        """Apply the request's length policy and discard ungrounded time filters."""
+        config = info.context if isinstance(info.context, QAConfig) else QAConfig()
+        if max(len(self.question), len(self.normalized_query)) > config.max_question_chars:
+            raise ValueError("Query exceeds configured length")
+        # A fabricated name would exclude valid hits when used as a metadata filter.
+        text = self.question.casefold()
+        self.entities = list(dict.fromkeys(e for e in self.entities if e and e.casefold() in text))
+        if self.time_range_days is not None:
+            period = _TIME_WINDOW.search(self.question)
+            if not period:
+                self.time_range_days = None
+            elif period["count"]:
+                days = 7 if period["unit"].lower() in {"week", "weeks", "tuần"} else 1
+                if int(period["count"]) * days != self.time_range_days:
+                    self.time_range_days = None
+        return self
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A knowledge item with the raw score supplied by retrieval."""
+
+    knowledge_id: str
+    title: str
+    source_url: str | None
+    source_type: str
+    source_name: str
+    published_at: datetime | None
+    snippet: str
+    base_score: float
+    retrieval_method: str
+    content_hash: str | None = None
+
+
+@dataclass(frozen=True)
+class RankedCandidate:
+    """A candidate ranked relative to this request's result set."""
+
+    candidate: Candidate
+    relevance_score: float
+    freshness_score: float
+    final_score: float
+    rank: int
