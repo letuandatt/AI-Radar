@@ -144,3 +144,35 @@ class RankedCandidate:
     freshness_score: float
     final_score: float
     rank: int
+
+
+@dataclass(frozen=True)
+class ContextBlock:
+    """One citable excerpt. Text stays raw until the prompt is built."""
+
+    label: str
+    knowledge_id: str
+    title: str
+    source_url: str
+    source_type: str
+    source_name: str
+    published_at: datetime | None
+    text: str
+    chars: int
+    relevance_score: float
+    final_score: float
+
+
+@dataclass(frozen=True)
+class ContextPack:
+    """Immutable request context with counts before and after assembly."""
+
+    question: str
+    blocks: tuple[ContextBlock, ...]
+    total_chars: int
+    context_hash: str
+    requested_items: int
+    dropped_items: int
+
+    def is_empty(self) -> bool:
+        return not self.blocks
