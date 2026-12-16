@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.prompts.loader import PromptLoader
-from app.services.analysis.models import PatternSnapshot
+from app.services.analysis.models import DiscoveredPattern, PatternDescriptions, PatternSnapshot
 from app.services.analysis.pattern_discoverer import PatternDiscoverer
 from app.services.repository.access_service import RepositoryAccessService
 from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
@@ -212,3 +212,35 @@ def test_legacy_patterns_require_provable_observation_time(repository, caplog):
     assert [p["pattern_id"] for p in result["patterns"]] == ["known"]
     assert result["patterns"][0]["observed_at"] == NOW.isoformat()
     assert "pattern_id=invalid" in caplog.text and "pattern_id=naive" in caplog.text
+
+
+def test_placeholder_rerun_keeps_history_and_rejects_missing_measurements(repository, monkeypatch):
+    store, access, path = repository
+    seed(store, access, path, [observed(0, 2)])
+    clock = MagicMock(return_value=NOW - timedelta(days=1))
+    llm = MagicMock()
+    service = PatternDiscoverer(access, llm, PromptLoader(), clock=clock)
+    # Old placeholders remain readable. Only explicit discovery writes a new observation.
+    (candidate,) = service._detect([observed(0, 2)], 30, clock())
+    key = candidate["pattern_id"]
+    legacy = DiscoveredPattern(**candidate, description="...")
+    access.save_discovered_patterns([legacy], clock())
+    assert service.get_pattern_history(key)[0].description == "..."
+
+    clock.return_value = NOW
+    llm.structured_chat.return_value = PatternDescriptions(
+        descriptions=[{"pattern_id": key, "description": "…"}]
+    )
+    (first,) = service.discover_patterns()
+    assert "1 bài từ 1 nguồn" in first.description
+    assert service.discover_patterns() == [first]
+    history = service.get_pattern_history(key)
+    assert [p.description for p in history] == ["...", first.description]
+    assert counts(path) == (1, 2)
+
+    del candidate["metrics"]["recent_count"]
+    monkeypatch.setattr(service, "_detect", lambda *_: [candidate])
+    with pytest.raises(ValueError, match="Insufficient measurements"):
+        service.discover_patterns()
+    assert service.get_pattern_history(key) == history
+    assert counts(path) == (1, 2)

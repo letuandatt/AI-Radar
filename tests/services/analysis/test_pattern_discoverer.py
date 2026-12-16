@@ -127,7 +127,9 @@ def test_many_topics_are_not_limited_by_cross_source_top_twenty():
     assert llm.structured_chat.call_count == 3
 
 
-@pytest.mark.parametrize("mode", ["missing", "duplicate", "unknown", "blank", "provider_error"])
+@pytest.mark.parametrize(
+    "mode", ["missing", "duplicate", "unknown", "missing_text", "provider_error"]
+)
 def test_bad_description_batches_do_not_write_partial_run(mode):
     service, access, llm = build(hundred_items(), batch_size=2)
     calls = 0
@@ -145,8 +147,8 @@ def test_bad_description_batches_do_not_write_partial_run(mode):
             rows += rows
         elif mode == "unknown":
             rows[0]["pattern_id"] = "wrong"
-        elif mode == "blank":
-            rows[0]["description"] = "   "
+        elif mode == "missing_text":
+            del rows[0]["description"]
         else:
             raise RuntimeError("provider unavailable")
         return PatternDescriptions(descriptions=rows)
@@ -178,3 +180,70 @@ def test_thousand_objects_under_ten_seconds():
         f"1000 items: {elapsed:.4f}s; patterns={len(results)}; "
         f"LLM batches={llm.structured_chat.call_count}"
     )
+
+
+def respond_with(llm, by_topic):
+    def respond(prompt, schema):
+        rows = describe(prompt, schema).model_dump()["descriptions"]
+        for row in rows:
+            topic = next(key for key in by_topic if key in row["description"])
+            row["description"] = by_topic[topic]
+        return schema(descriptions=rows[::-1])
+
+    llm.structured_chat.side_effect = respond
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "...",
+        "…",
+        "",
+        "   ",
+        "？！—",
+        "N/A",
+        "TBD",
+        "Chưa có dữ liệu",
+        "theme:rag: 99 bài từ 5 nguồn",
+        "theme:rag: 1 bài từ nhiều nguồn",
+        "theme:rag: 1 bài từ 1 nguồn, độ tin cậy 0.5",
+    ],
+)
+def test_unusable_text_gets_single_source_observation(text, caplog):
+    service, access, llm = build([observed(0)])
+    respond_with(llm, {"theme:rag": text})
+    with caplog.at_level("INFO"):
+        (result,) = service.discover_patterns()
+    assert "theme:rag" in result.description
+    assert "1 bài từ 1 nguồn" in result.description
+    assert "7 ngày" in result.description and "30 ngày" in result.description
+    assert "0.5" not in result.description
+    assert "fallbacks=1" in caplog.text
+    assert result.evidence_ids == ["ko-0"]
+    access.save_discovered_patterns.assert_called_once_with([result], observed_at=NOW)
+
+
+def test_mixed_descriptions_preserve_grounded_text_and_ids_across_batches(caplog):
+    service, access, llm = build(hundred_items(), batch_size=2)
+    valid = "Chủ đề theme:new có 10 bài từ 3 nguồn trong 7 ngày qua."
+    respond_with(llm, {"theme:new": valid, "theme:steady": "...", "theme:falling": " "})
+    with caplog.at_level("INFO"):
+        results = service.discover_patterns()
+    texts = {p.topic: p.description for p in results}
+    assert texts["theme:new"] == valid
+    assert "20 bài" in texts["theme:steady"] and "28 ngày" in texts["theme:steady"]
+    assert "30 bài" in texts["theme:falling"] and "10 bài" in texts["theme:falling"]
+    assert "fallbacks=2" in caplog.text
+    assert llm.structured_chat.call_count == 2
+    access.save_discovered_patterns.assert_called_once_with(results, observed_at=NOW)
+
+
+def test_fallback_excludes_partial_week_and_allows_zero_current_items():
+    service, _, llm = build([observed(i, i) for i in range(30)])
+    respond_with(llm, {"theme:rag": "..."})
+    (recurring,) = service.discover_patterns()
+    assert "28 bài" in recurring.description and "30 bài" not in recurring.description
+    service, _, llm = build([observed(0, 40)])
+    respond_with(llm, {"theme:rag": "…"})
+    (declining,) = service.discover_patterns()
+    assert "1 bài" in declining.description and "0 bài" in declining.description
