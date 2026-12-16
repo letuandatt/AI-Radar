@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from app.core.logger import get_logger
 from app.integrations.llm.provider import LLMProvider
 from app.prompts.builder import PromptBuilder
+from app.prompts.id_mapper import IdMapper
 from app.prompts.loader import PromptLoader
 from app.services.intelligence.context import resolve_citation, sync_section
 from app.services.intelligence.models import (
@@ -91,12 +92,25 @@ class IntelligenceRefiner:
                 "Fixed facts and citations exceed the word budget; cannot safely shorten"
             )
         if blocks:
+            block_ids = IdMapper("B", blocks)
+            evidence = IdMapper(
+                "E", (key for block in blocks.values() for key in block.evidence_ids)
+            )
             payload = {
                 "report_date": result.date,
                 "prose_word_budget": available,
-                "blocks": [block.model_dump(mode="json") for block in blocks.values()],
+                "blocks": [
+                    {
+                        "block_id": block_ids.encode(block.block_id),
+                        "text": block.text,
+                        "evidence_ids": evidence.encode_many(block.evidence_ids),
+                        "title": block.title,
+                        "facts": block.facts,
+                    }
+                    for block in blocks.values()
+                ],
                 "fixed_context": [
-                    block.model_dump(mode="json")
+                    block.model_dump(include={"kind", "title", "text", "facts"})
                     for section in result.sections
                     for block in section.blocks
                     if block.kind != "prose"
@@ -115,22 +129,19 @@ class IntelligenceRefiner:
                 edits = RefinementOutput.model_validate(output.model_dump())
                 if edits.issues:
                     raise ValueError("Unresolved refinement issues: " + "; ".join(edits.issues))
-                if (
-                    len(edits.edits) != len(blocks)
-                    or {row.block_id for row in edits.edits} != blocks.keys()
-                ):
+                resolved = {block_ids.decode(edit.block_id): edit for edit in edits.edits}
+                if len(edits.edits) != len(blocks) or resolved.keys() != blocks.keys():
                     raise ValueError("Refinement must return every editable block exactly once")
-                for edit in edits.edits:
-                    original = blocks[edit.block_id]
-                    if edit.evidence_ids != original.evidence_ids:
+                for key, edit in resolved.items():
+                    original = blocks[key]
+                    if evidence.decode_many(edit.evidence_ids) != original.evidence_ids:
                         raise ValueError("Refinement cannot change block evidence")
                     if _numbers(edit.text) != _numbers(original.text):
                         raise ValueError("Refinement cannot change numeric facts")
-                for edit in edits.edits:
-                    for section in result.sections:
-                        for block in section.blocks:
-                            if block.block_id == edit.block_id:
-                                block.text = edit.text
+                for section in result.sections:
+                    for block in section.blocks:
+                        if block.block_id in resolved:
+                            block.text = resolved[block.block_id].text
                 result.sections = [sync_section(section) for section in result.sections]
                 if len(result.to_markdown().split()) <= MAX_WORDS:
                     break

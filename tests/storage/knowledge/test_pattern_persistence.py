@@ -229,7 +229,7 @@ def test_placeholder_rerun_keeps_history_and_rejects_missing_measurements(reposi
 
     clock.return_value = NOW
     llm.structured_chat.return_value = PatternDescriptions(
-        descriptions=[{"pattern_id": key, "description": "…"}]
+        descriptions=[{"pattern_id": "P1", "description": "…"}]
     )
     (first,) = service.discover_patterns()
     assert "1 bài từ 1 nguồn" in first.description

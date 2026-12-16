@@ -11,6 +11,7 @@ from uuid import NAMESPACE_URL, uuid5
 from app.core.logger import get_logger
 from app.integrations.llm.provider import LLMProvider
 from app.prompts.builder import PromptBuilder
+from app.prompts.id_mapper import IdMapper
 from app.prompts.loader import PromptLoader
 from app.services.analysis.models import (
     DiscoveredPattern,
@@ -153,9 +154,10 @@ class PatternDiscoverer:
                 len(batch),
             )
             measured = {item["pattern_id"]: _measured_description(item) for item in batch}
+            pattern_ids = IdMapper("P", measured, offset=offset)
             payload = [
                 {
-                    "pattern_id": item["pattern_id"],
+                    "pattern_id": pattern_ids.encode(item["pattern_id"]),
                     "pattern_type": item["pattern_type"],
                     "topic": item["topic"],
                     "observation": measured[item["pattern_id"]],
@@ -173,11 +175,12 @@ class PatternDiscoverer:
                 .build()
             )
             output = self._llm.structured_chat(prompt, PatternDescriptions)
-            ids = [description.pattern_id for description in output.descriptions]
-            expected = {item["pattern_id"] for item in batch}
-            if len(ids) != len(set(ids)) or set(ids) != expected:
+            descriptions = {
+                pattern_ids.decode(item.pattern_id): item.description
+                for item in output.descriptions
+            }
+            if len(output.descriptions) != len(batch) or descriptions.keys() != measured.keys():
                 raise ValueError("LLM descriptions must match every candidate ID exactly once")
-            descriptions = {item.pattern_id: item.description for item in output.descriptions}
             for item in batch:
                 identity = item["pattern_id"]
                 text = descriptions[identity]

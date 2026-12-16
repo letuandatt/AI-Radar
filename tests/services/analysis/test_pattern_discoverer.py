@@ -123,12 +123,17 @@ def test_empty_data_and_unknown_history():
 
 def test_many_topics_are_not_limited_by_cross_source_top_twenty():
     service, _, llm = build([observed(i, topic=f"topic-{i}") for i in range(25)], batch_size=10)
-    assert len(service.discover_patterns()) == 25
+    patterns = service.discover_patterns()
+    assert len(patterns) == 25
+    prompts = [unescape(call.args[0]) for call in llm.structured_chat.call_args_list]
+    for i, pattern in enumerate(patterns):
+        assert f'"pattern_id": "P{i + 1}"' in prompts[i // 10]
+        assert pattern.pattern_id not in prompts[i // 10]
     assert llm.structured_chat.call_count == 3
 
 
 @pytest.mark.parametrize(
-    "mode", ["missing", "duplicate", "unknown", "missing_text", "provider_error"]
+    "mode", ["missing", "duplicate", "unknown", "previous_batch", "missing_text", "provider_error"]
 )
 def test_bad_description_batches_do_not_write_partial_run(mode):
     service, access, llm = build(hundred_items(), batch_size=2)
@@ -147,6 +152,8 @@ def test_bad_description_batches_do_not_write_partial_run(mode):
             rows += rows
         elif mode == "unknown":
             rows[0]["pattern_id"] = "wrong"
+        elif mode == "previous_batch":
+            rows[0]["pattern_id"] = "P1"
         elif mode == "missing_text":
             del rows[0]["description"]
         else:

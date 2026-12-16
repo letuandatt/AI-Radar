@@ -8,6 +8,7 @@ from uuid import uuid4
 from app.core.logger import get_logger
 from app.integrations.llm.provider import LLMProvider
 from app.prompts.builder import PromptBuilder
+from app.prompts.id_mapper import IdMapper
 from app.prompts.loader import PromptLoader
 from app.services.intelligence.context import (
     displayed_trends,
@@ -70,7 +71,6 @@ class IntelligenceComposer:
         sources = unique_citations(
             [citation for insight in selected for citation in insight.citations] + notable_citations
         )
-        allowed = {row.knowledge_id: row for row in sources}
         trend_rows = displayed_trends(ranking)
         trend_citations: list[Citation] = []
         for trend in trend_rows:
@@ -82,20 +82,21 @@ class IntelligenceComposer:
         trend_citations = unique_citations(trend_citations)
         document_id = str(uuid4())
         summary_blocks = []
-        if allowed:
+        if sources:
+            evidence = IdMapper("E", (row.knowledge_id for row in sources))
             payload = {
                 "report_date": date,
                 "insights": [
                     {
                         "title": row.title,
                         "description": row.description,
-                        "evidence_ids": row.evidence_ids,
+                        "evidence_ids": evidence.encode_many(row.evidence_ids),
                     }
                     for row in selected
                 ],
                 "notable_items": [
                     {
-                        "knowledge_id": row.item.id,
+                        "knowledge_id": evidence.encode(row.item.id),
                         "title": row.item.title[:300],
                         "summary": row.item.metadata.summary[:1000],
                         "importance": row.score.final_score,
@@ -114,14 +115,16 @@ class IntelligenceComposer:
             output = self._provider.structured_chat(prompt, ExecutiveSummary)
             summary = ExecutiveSummary.model_validate(output.model_dump())
             for index, sentence in enumerate(summary.sentences):
-                if not set(sentence.evidence_ids) <= allowed.keys():
-                    raise ValueError("Summary selected unknown evidence IDs")
+                try:
+                    evidence_ids = evidence.decode_many(sentence.evidence_ids)
+                except ValueError as exc:
+                    raise ValueError("Summary selected unknown evidence IDs") from exc
                 summary_blocks.append(
                     ContentBlock(
                         block_id=f"{document_id}:summary:{index}",
                         kind="prose",
                         text=sentence.text,
-                        evidence_ids=sentence.evidence_ids,
+                        evidence_ids=evidence_ids,
                     )
                 )
         else:
