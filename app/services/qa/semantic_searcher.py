@@ -1,10 +1,20 @@
-"""Hybrid candidate retrieval for QA, before context ranking."""
+"""Hybrid candidate retrieval and context ranking for QA."""
 
+import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from app.config.qa import QAConfig
-from app.services.qa.models import Candidate, QARequestError, QAUnavailableError, QueryAnalysis
+from app.services.qa.models import (
+    Candidate,
+    QANotFoundError,
+    QARequestError,
+    QAUnavailableError,
+    QueryAnalysis,
+    RankedCandidate,
+)
+from app.services.qa.ranking import RankingService
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_models import BrowseQuery
 from app.services.repository.browse_service import BrowseService
@@ -13,8 +23,11 @@ from app.services.retrieval.retrieval_models import (
     RetrievalError,
     RetrievalQueryTooLongError,
     RetrievalResult,
+    RetrievalServiceUnavailableError,
 )
-from app.services.retrieval.retrieval_service import RetrievalService
+from app.services.retrieval.retrieval_service import SNIPPET_LENGTH, RetrievalService
+
+logger = logging.getLogger(__name__)
 
 
 class SemanticSearcher:
@@ -26,6 +39,7 @@ class SemanticSearcher:
         browse: BrowseService,
         access: RepositoryAccessService,
         config: QAConfig,
+        ranking: RankingService,
         *,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -33,6 +47,7 @@ class SemanticSearcher:
         self._browse = browse
         self._access = access
         self._config = config
+        self._ranking = ranking
         self._clock = clock or (lambda: datetime.now(UTC))
 
     def search(
@@ -43,9 +58,7 @@ class SemanticSearcher:
         top_k: int | None = None,
     ) -> list[Candidate]:
         """Return up to the multiplied limit in retrieval order, preserving raw scores."""
-        if top_k is not None and (type(top_k) is not int or top_k < 1):
-            raise QARequestError("top_k must be a positive integer")
-        limit = min(top_k or self._config.default_top_k, self._config.max_top_k)
+        limit = self._limit(top_k)
         fetch_k = limit * self._config.retrieve_multiplier
 
         eligible = self._eligible_query(analysis, filters or BrowseQuery())
@@ -71,6 +84,74 @@ class SemanticSearcher:
         return [
             self._to_candidate(row) for row in response.results if row.knowledge_id in candidate_ids
         ][:fetch_k]
+
+    def search_ranked(
+        self,
+        analysis: QueryAnalysis,
+        *,
+        filters: BrowseQuery | None = None,
+        top_k: int | None = None,
+        context_knowledge_id: str | None = None,
+    ) -> list[RankedCandidate]:
+        """Rank query hits and keep the selected chat item in the first slot."""
+        limit = self._limit(top_k)
+        if context_knowledge_id is None:
+            hits = self.search(analysis, filters=filters, top_k=limit)
+            return self._ranking.rank(hits, analysis, top_k=limit)
+
+        pinned = self._context_candidate(context_knowledge_id)
+        # Resolve relative dates once so query and related hits use identical bounds.
+        eligible = self._eligible_query(analysis, filters or BrowseQuery())
+        merged = {pinned.knowledge_id: pinned}
+        if eligible is not None:
+            for hit in self.search(analysis, filters=eligible, top_k=limit):
+                merged.setdefault(hit.knowledge_id, hit)
+            for hit in self._related(pinned.knowledge_id, eligible, limit):
+                merged.setdefault(hit.knowledge_id, hit)
+
+        ranked = self._ranking.rank(list(merged.values()), analysis, top_k=limit + 1)
+        # Keep the order of all other results even with a different injected ranker.
+        ranked = sorted(ranked, key=lambda row: row.candidate.knowledge_id != pinned.knowledge_id)
+        return [replace(row, rank=i) for i, row in enumerate(ranked[:limit], start=1)]
+
+    def _context_candidate(self, knowledge_id: str) -> Candidate:
+        detail = self._access.get_knowledge_item(knowledge_id)
+        if detail is None:
+            raise QANotFoundError("Context knowledge item not found")
+        return Candidate(
+            knowledge_id=detail.id,
+            title=detail.title,
+            source_url=detail.source_url,
+            source_type=detail.source_type,
+            source_name=detail.source_name,
+            published_at=detail.published_at,
+            snippet=detail.content_text[:SNIPPET_LENGTH],
+            base_score=1.0,
+            retrieval_method="context",
+            content_hash=detail.content_hash,
+        )
+
+    def _related(self, knowledge_id: str, filters: BrowseQuery, limit: int) -> list[Candidate]:
+        fetch_k = limit * self._config.retrieve_multiplier
+        try:
+            response = self._retrieval.get_related_items(knowledge_id, top_k=fetch_k)
+        except RetrievalServiceUnavailableError:
+            logger.warning("Related items unavailable for QA context")
+            return []
+        except RetrievalError as exc:
+            raise QAUnavailableError("Retrieval is unavailable") from exc
+
+        # Related retrieval hydrates live items but does not accept browse restrictions.
+        rows = response.results[:fetch_k]
+        if rows and filters != BrowseQuery():
+            allowed = self._browse.matching_ids(filters)
+            rows = [row for row in rows if row.knowledge_id in allowed]
+        return [self._to_candidate(row) for row in rows]
+
+    def _limit(self, top_k: int | None) -> int:
+        if top_k is not None and (type(top_k) is not int or top_k < 1):
+            raise QARequestError("top_k must be a positive integer")
+        return min(top_k or self._config.default_top_k, self._config.max_top_k)
 
     def _eligible_query(self, analysis: QueryAnalysis, filters: BrowseQuery) -> BrowseQuery | None:
         """Share a single time window across both branches. None means no overlap."""

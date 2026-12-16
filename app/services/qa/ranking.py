@@ -11,8 +11,8 @@ from app.services.qa.models import Candidate, QueryAnalysis, RankedCandidate
 from app.services.retrieval.fusion_retriever import freshness_boost
 
 
-def _order(candidate: Candidate, score: float) -> tuple[float, timedelta, str]:
-    """Prefer higher scores, recent publications and finally the smallest ID."""
+def _order(candidate: Candidate, score: float) -> tuple[bool, float, timedelta, str]:
+    """Reserve the chat item before deduplication, source limits and truncation."""
     published = candidate.published_at
     if published is None:
         age = timedelta.max
@@ -20,7 +20,7 @@ def _order(candidate: Candidate, score: float) -> tuple[float, timedelta, str]:
         if published.tzinfo is None:
             published = published.replace(tzinfo=UTC)
         age = datetime.max.replace(tzinfo=UTC) - published
-    return -score, age, candidate.knowledge_id
+    return candidate.retrieval_method != "context", -score, age, candidate.knowledge_id
 
 
 def _deduplicate(candidates: list[Candidate]) -> list[Candidate]:

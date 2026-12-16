@@ -13,6 +13,8 @@ from app.services.qa.models import (
     RankedCandidate,
 )
 from app.services.qa.query_analyzer import QueryAnalyzer
+from app.services.qa.ranking import RankingService
+from app.services.qa.semantic_searcher import SemanticSearcher
 
 __all__ = [
     "AnswerValidationError",
@@ -26,4 +28,6 @@ __all__ = [
     "QueryAnalysisOutput",
     "QueryAnalyzer",
     "RankedCandidate",
+    "RankingService",
+    "SemanticSearcher",
 ]
