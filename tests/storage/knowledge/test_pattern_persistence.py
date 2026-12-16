@@ -1,13 +1,14 @@
 """Real SQLite first-observation queries, atomic daily history and throughput."""
 
 import sqlite3
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from time import perf_counter
 from unittest.mock import MagicMock
 
 import pytest
 
 from app.prompts.loader import PromptLoader
+from app.services.analysis.models import DiscoveredPattern, PatternDescriptions, PatternSnapshot
 from app.services.analysis.pattern_discoverer import PatternDiscoverer
 from app.services.repository.access_service import RepositoryAccessService
 from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
@@ -147,3 +148,99 @@ def test_sqlite_to_patterns_for_thousand_objects_under_ten_seconds(repository):
     assert results and elapsed < 10
     assert counts(path) == (len(results), len(results))
     print(f"SQLite read + detection + fake LLM + atomic history, 1000 objects: {elapsed:.4f}s")
+
+
+def test_daily_inputs_select_last_snapshot_before_next_utc_day(repository):
+    _, access, path = repository
+    midnight = datetime(2026, 12, 8, tzinfo=timezone.utc)
+    before = midnight - timedelta(microseconds=1)
+    a = pattern("a", "theme:a")
+    access.save_discovered_patterns([a], before.astimezone(timezone(timedelta(hours=7))))
+    revised = a.model_copy(update={"description": "New observation", "evidence_ids": ["ko-2"]})
+    access.save_discovered_patterns([revised, pattern("b", "theme:b")], midnight)
+    access.save_discovered_patterns(
+        [pattern(f"future-{i}", f"theme:future-{i}") for i in range(12)],
+        midnight + timedelta(days=1),
+    )
+
+    def read(day):
+        return [
+            PatternSnapshot.model_validate(p)
+            for p in access.load_intelligence_inputs(day)["patterns"]
+        ]
+
+    assert read("2026-12-06") == []
+    (old,) = read("2026-12-07")
+    assert (old.pattern_id, old.observed_at) == ("a", before)
+    assert (old.description, old.evidence_ids) == (a.description, a.evidence_ids)
+    current, new = read("2026-12-08")
+    assert (current.pattern_id, current.observed_at) == ("a", midnight)
+    assert (current.description, current.evidence_ids) == (
+        revised.description,
+        revised.evidence_ids,
+    )
+    assert (new.pattern_id, new.observed_at) == ("b", midnight)
+    assert counts(path) == (14, 15)
+
+
+def test_daily_inputs_rank_unique_patterns_before_limit(repository):
+    _, access, _ = repository
+    rows = [pattern(f"p{i:02}", f"theme:{i}") for i in range(11)]
+    access.save_discovered_patterns(rows, NOW)
+    for i in range(1, 13):
+        access.save_discovered_patterns([rows[-1]], NOW + timedelta(days=i))
+    result = access.load_intelligence_inputs((NOW + timedelta(days=20)).date().isoformat())
+    assert [p["pattern_id"] for p in result["patterns"]] == ["p10", *[f"p{i:02}" for i in range(9)]]
+
+
+def test_legacy_patterns_require_provable_observation_time(repository, caplog):
+    _, access, path = repository
+    access.save_discovered_patterns(
+        [pattern(key, f"theme:{key}") for key in ("known", "future", "invalid", "naive")], NOW
+    )
+    with sqlite3.connect(path) as conn:
+        conn.execute("DELETE FROM pattern_snapshots")
+        conn.executemany(
+            "UPDATE discovered_patterns SET updated_at=? WHERE pattern_id=?",
+            [
+                ((NOW + timedelta(days=1)).isoformat(), "future"),
+                ("not-a-time", "invalid"),
+                (NOW.replace(tzinfo=None).isoformat(), "naive"),
+            ],
+        )
+    result = access.load_intelligence_inputs(NOW.date().isoformat())
+    assert [p["pattern_id"] for p in result["patterns"]] == ["known"]
+    assert result["patterns"][0]["observed_at"] == NOW.isoformat()
+    assert "pattern_id=invalid" in caplog.text and "pattern_id=naive" in caplog.text
+
+
+def test_placeholder_rerun_keeps_history_and_rejects_missing_measurements(repository, monkeypatch):
+    store, access, path = repository
+    seed(store, access, path, [observed(0, 2)])
+    clock = MagicMock(return_value=NOW - timedelta(days=1))
+    llm = MagicMock()
+    service = PatternDiscoverer(access, llm, PromptLoader(), clock=clock)
+    # Old placeholders remain readable. Only explicit discovery writes a new observation.
+    (candidate,) = service._detect([observed(0, 2)], 30, clock())
+    key = candidate["pattern_id"]
+    legacy = DiscoveredPattern(**candidate, description="...")
+    access.save_discovered_patterns([legacy], clock())
+    assert service.get_pattern_history(key)[0].description == "..."
+
+    clock.return_value = NOW
+    llm.structured_chat.return_value = PatternDescriptions(
+        descriptions=[{"pattern_id": "P1", "description": "…"}]
+    )
+    (first,) = service.discover_patterns()
+    assert "1 bài từ 1 nguồn" in first.description
+    assert service.discover_patterns() == [first]
+    history = service.get_pattern_history(key)
+    assert [p.description for p in history] == ["...", first.description]
+    assert counts(path) == (1, 2)
+
+    del candidate["metrics"]["recent_count"]
+    monkeypatch.setattr(service, "_detect", lambda *_: [candidate])
+    with pytest.raises(ValueError, match="Insufficient measurements"):
+        service.discover_patterns()
+    assert service.get_pattern_history(key) == history
+    assert counts(path) == (1, 2)

@@ -240,7 +240,8 @@ class PatternDescription(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     pattern_id: str
-    description: str = Field(min_length=1)
+    # Accept blank model text for per-ID recovery. Persisted descriptions stay nonempty.
+    description: str
 
 
 class PatternDescriptions(BaseModel):

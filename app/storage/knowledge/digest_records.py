@@ -125,6 +125,7 @@ def save_digest(
         raise RuntimeError("Digest changed during generation; reload before rebuilding")
     if load_inputs(conn, date, start, end)["fingerprint"] != fingerprint:
         raise RuntimeError("Digest prerequisites changed during generation; retry")
+    payload = encode(record)
     conn.execute(
         "INSERT INTO daily_digests VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(digest_date) DO UPDATE SET digest_id=excluded.digest_id, "
@@ -139,7 +140,9 @@ def save_digest(
             encode(record["sections"]),
             encode(record["topic_groups"]),
             record["intelligence"]["document_id"],
-            encode(record),
+            payload,
         ),
     )
-    return record
+    # Return the same key order as later cache reads, including topic_groups.
+    stored: dict[str, Any] = json.loads(payload)
+    return stored

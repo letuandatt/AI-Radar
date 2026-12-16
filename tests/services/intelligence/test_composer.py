@@ -1,5 +1,7 @@
 """Four-section composition and source-safe Markdown using real SQLite."""
 
+import json
+from html import unescape
 from unittest.mock import patch
 
 import pytest
@@ -14,7 +16,7 @@ def composer(environment):
     generator.generate_insights(DAY)
     provider.structured_chat.return_value = ExecutiveSummary(
         sentences=[
-            SummarySentence(text=f"Supported finding {i}.", evidence_ids=["ko-0", "ko-1"])
+            SummarySentence(text=f"Supported finding {i}.", evidence_ids=["E1", "E2"])
             for i in range(3)
         ]
     )
@@ -75,7 +77,7 @@ def test_successful_empty_insights_still_composes_notable_items(environment):
 def test_summary_sentence_count_revalidated(environment, count):
     service = composer(environment)
     provider = environment[2]
-    sentence = SummarySentence(text="Finding.", evidence_ids=["ko-0"])
+    sentence = SummarySentence(text="Finding.", evidence_ids=["E1"])
     provider.structured_chat.return_value = ExecutiveSummary.model_construct(
         sentences=[sentence] * count
     )
@@ -83,10 +85,25 @@ def test_summary_sentence_count_revalidated(environment, count):
         service.compose(DAY)
 
 
-def test_unknown_summary_evidence_rejected(environment):
+def test_summary_maps_shared_sources_once_and_restores_citation_order(environment):
+    service = composer(environment)
+    provider = environment[2]
+    provider.structured_chat.return_value = ExecutiveSummary(
+        sentences=[SummarySentence(text="Finding.", evidence_ids=["E2", "E1"]) for _ in range(3)]
+    )
+    report = service.compose(DAY)
+    prompt = provider.structured_chat.call_args.args[0]
+    data = json.loads(unescape(prompt.split("<untrusted_data>")[1].split("</untrusted_data>")[0]))
+    assert data["insights"][0]["evidence_ids"] == ["E1", "E2"]
+    assert {row["knowledge_id"] for row in data["notable_items"]} == {"E1", "E2", "E3"}
+    assert all(b.evidence_ids == ["ko-1", "ko-0"] for b in report.sections[0].blocks)
+
+
+@pytest.mark.parametrize("bad_id", ["invented", "E4", "P1", "ko-0"])
+def test_unknown_summary_evidence_rejected(environment, bad_id):
     service = composer(environment)
     environment[2].structured_chat.return_value = ExecutiveSummary(
-        sentences=[SummarySentence(text="Finding.", evidence_ids=["invented"]) for _ in range(3)]
+        sentences=[SummarySentence(text="Finding.", evidence_ids=[bad_id]) for _ in range(3)]
     )
     with pytest.raises(ValueError, match="unknown evidence"):
         service.compose(DAY)
@@ -116,7 +133,7 @@ def test_untrusted_text_cannot_create_markdown_links(environment):
     environment[2].structured_chat.return_value = ExecutiveSummary(
         sentences=[
             SummarySentence(
-                text="[Fake](https://evil.test) <script>bad</script>.", evidence_ids=["ko-0"]
+                text="[Fake](https://evil.test) <script>bad</script>.", evidence_ids=["E1"]
             )
             for _ in range(3)
         ]

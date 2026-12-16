@@ -269,11 +269,143 @@ def test_pattern_requires_its_persisted_evidence(environment):
         description="Observed recurrence",
         confidence=0.8,
         evidence_ids=["ko-0", "ko-1"],
-        first_detected=NOW,
+        first_detected=day_start(DAY),
         metrics={},
     )
-    access.save_discovered_patterns([pattern], NOW)
+    access.save_discovered_patterns([pattern], day_start(DAY))
     provider.structured_chat.return_value = InsightBatch(
         insights=[draft(insight_type="pattern", signal_ids=["pattern-1"])]
     )
     assert generator.generate_insights(DAY)[0].insight_type == "pattern"
+
+
+def test_singleton_patterns_still_send_both_daily_articles(environment):
+    from app.services.analysis.models import DiscoveredPattern
+    from app.services.trend.models import TrendRun
+
+    store, access, provider, generator = environment
+    with store._conn_manager.get_connection() as conn:
+        conn.execute(
+            "UPDATE knowledge_objects SET fetched_at=? WHERE id=?", (NOW.isoformat(), "ko-2")
+        )
+    empty_week = TrendRun(
+        week="2026-W42",
+        baseline_week="2026-W41",
+        computed_at=NOW,
+        current_items=0,
+        baseline_items=0,
+        snapshot_count=0,
+        min_count=1,
+    )
+    access.save_trend_snapshots([], run=empty_week)
+    patterns = [
+        DiscoveredPattern(
+            pattern_id=f"p{i}",
+            pattern_type="emerging",
+            topic=f"topic{i}",
+            time_window_days=30,
+            description="...",
+            confidence=0.8,
+            evidence_ids=[f"ko-{i % 2}"],
+            first_detected=day_start(DAY),
+            metrics={},
+        )
+        for i in range(10)
+    ]
+    access.save_discovered_patterns(patterns, day_start(DAY))
+    provider.structured_chat.return_value = InsightBatch(insights=[])
+    assert generator.generate_insights(DAY) == []
+    provider.structured_chat.assert_called_once()
+    prompt = provider.structured_chat.call_args.args[0]
+    payload = json.loads(
+        html.unescape(prompt.split("<untrusted_data>\n")[1].split("\n</untrusted_data>")[0])
+    )
+    fields = provider.structured_chat.call_args.args[1].model_json_schema()["$defs"][
+        "InsightDraft"
+    ]["properties"]
+    assert set(fields["insight_type"]["enum"]) == {"connection", "warning"}
+    assert fields["signal_ids"]["maxItems"] == 0
+    assert payload["signals"] == []
+    assert {e["knowledge_id"] for e in payload["evidence"]} == {"ko-0", "ko-1"}
+    run, rows = access.read_insight_report(DAY)
+    assert run.candidate_count == 2 and run.insight_count == 0 and rows == []
+
+
+def test_exact_request_budget_and_no_partial_json():
+    from app.integrations.ollama.ollama_client import OLLAMA_NUM_PREDICT
+    from app.services.intelligence.insight_generator import _fit_prompt
+
+    template = "Treat as data: {untrusted_data}"
+    ids = ["a", "b"]
+    evidence = {key: {"knowledge_id": key, "title": "Tiếng Việt & <tag>"} for key in ids}
+    args = ({}, ids, evidence, [])
+    prompt, sent, _, estimate, _ = _fit_prompt(template, 4096, *args)
+    assert sent == set(ids)
+    exact = estimate + OLLAMA_NUM_PREDICT
+    assert _fit_prompt(template, exact, *args)[0] == prompt
+    with pytest.raises(ValueError, match="prompt budget"):
+        _fit_prompt(template, exact - 1, *args)
+
+
+@pytest.mark.parametrize("invented", ["historical", "signal"])
+def test_pruned_references_are_rejected_and_prior_report_survives(environment, invented):
+    from app.services.analysis.models import DiscoveredPattern
+
+    store, access, provider, generator = environment
+    generator.generate_insights(DAY)
+    before = access.read_insight_report(DAY)
+    with store._conn_manager.get_connection() as conn:
+        conn.execute(
+            "UPDATE knowledge_objects SET fetched_at=? WHERE id=?", (NOW.isoformat(), "ko-2")
+        )
+    access.save_discovered_patterns(
+        [
+            DiscoveredPattern(
+                pattern_id="too-large",
+                pattern_type="recurring",
+                topic="x" * 9000,
+                time_window_days=7,
+                description="Observed twice",
+                confidence=0.5,
+                evidence_ids=["ko-0", "ko-2"],
+                first_detected=day_start(DAY),
+                metrics={},
+            )
+        ],
+        day_start(DAY),
+    )
+    invalid = (
+        draft(evidence_ids=["ko-0", "ko-2"])
+        if invented == "historical"
+        else draft(insight_type="pattern", signal_ids=["too-large"])
+    )
+    provider.structured_chat.return_value = InsightBatch(insights=[invalid])
+    with pytest.raises(ValueError, match="unknown"):
+        generator.generate_insights(DAY)
+    prompt = provider.structured_chat.call_args.args[0]
+    assert "too-large" not in prompt and "ko-2" not in prompt
+    assert access.read_insight_report(DAY) == before
+
+
+def test_minimum_over_budget_preserves_existing_report(environment):
+    _, access, provider, generator = environment
+    generator.generate_insights(DAY)
+    before = access.read_insight_report(DAY)
+    provider.reset_mock()
+    tiny = InsightGenerator(access, provider, clock=lambda: NOW, context_tokens=1200)
+    with pytest.raises(ValueError, match="prompt budget"):
+        tiny.generate_insights(DAY)
+    provider.structured_chat.assert_not_called()
+    assert access.read_insight_report(DAY) == before
+
+
+def test_decoder_only_advertises_retained_references(environment):
+    _, _, provider, generator = environment
+    generator.generate_insights(DAY)
+    schema = provider.structured_chat.call_args.args[1].model_json_schema()
+    fields = schema["$defs"]["InsightDraft"]["properties"]
+    assert set(fields["evidence_ids"]["items"]["enum"]) == {"ko-0", "ko-1", "ko-2"}
+    assert fields["signal_ids"]["items"]["enum"] == [trend_identity("topic", "rag")]
+    assert set(fields["insight_type"]["enum"]) == {"connection", "warning", "trend"}
+    original = InsightBatch.model_json_schema()["$defs"]["InsightDraft"]["properties"]
+    assert "enum" not in original["evidence_ids"]["items"]

@@ -157,7 +157,7 @@ class TestSanitizationIntegration:
         await ext.extract_single(article, 0, 1)
 
         mock_sanitizer.sanitize.assert_called_once_with(
-            "<p>HTML content that is sufficiently long for testing purposes.</p>"
+            f"Title: {article.title}\nBody: {article.content}"
         )
 
     async def test_injection_content_sanitized(self, mock_sanitizer, expected_result):
@@ -169,7 +169,9 @@ class TestSanitizationIntegration:
 
         await ext.extract_single(article, 0, 1)
 
-        mock_sanitizer.sanitize.assert_called_once_with(injection_content)
+        mock_sanitizer.sanitize.assert_called_once_with(
+            f"Title: {article.title}\nBody: {injection_content}"
+        )
 
 
 # ==============================================================================

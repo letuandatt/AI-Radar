@@ -15,6 +15,7 @@ from app.services.analysis.models import (
     ContentAnalysisOutput,
     ContentAnalysisResult,
 )
+from app.services.article_evidence import clean_article_statement
 from app.services.repository.access_service import RepositoryAccessService
 
 logger = get_logger(__name__)
@@ -84,7 +85,7 @@ class ContentAnalyzer:
             raise ValueError(f"KnowledgeObject not found: {knowledge_id}")
 
         # 2. Build prompt
-        prompt = self._build_prompt(item.content_text)
+        prompt = self._build_prompt(item.title, item.content_text)
 
         # 3. Call LLM (in thread pool since structured_chat is synchronous)
         logger.info(
@@ -101,6 +102,9 @@ class ContentAnalyzer:
         output = cast(ContentAnalysisOutput, output)
 
         # 4. Validate output
+        source = f"{item.title}\n{item.content_text}"
+        claims = [clean_article_statement(claim, source) for claim in output.key_claims]
+        output = output.model_copy(update={"key_claims": claims})
         self._validate_output(output)
 
         # 5. Build full result
@@ -180,17 +184,18 @@ class ContentAnalyzer:
         async with self._semaphore:
             return await self.analyze(knowledge_id)
 
-    def _build_prompt(self, content_text: str) -> str:
+    def _build_prompt(self, title: str, content_text: str) -> str:
         """Build the analysis prompt for a knowledge item.
 
         Args:
-            content_text: The content text to analyze.
+            title: The original headline, which may contain the main result.
+            content_text: The source text, independent of the generated summary.
 
         Returns:
             The rendered prompt string.
         """
         builder = PromptBuilder(self._prompt_template)
-        builder.with_untrusted_data(content_text)
+        builder.with_untrusted_data(f"Title: {title}\nBody: {content_text}")
         return builder.build()
 
     def _validate_output(self, output: ContentAnalysisOutput) -> None:

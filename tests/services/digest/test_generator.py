@@ -353,3 +353,19 @@ def test_future_publication_is_not_selected(digest_env):
         access, config, clock=lambda: NOW + timedelta(seconds=2)
     ).generate(today)
     assert result.candidate_count == result.total_items == 0
+
+
+def test_cache_preserves_serialized_digest_with_unsorted_topics(digest_env):
+    store, _, _, generator, _ = digest_env
+    with store._conn_manager.get_connection() as conn:
+        conn.execute(
+            "UPDATE content_analyses SET themes_json=? WHERE knowledge_id=?",
+            ('["RAG", "Agents", "Coding"]', "ko-0"),
+        )
+    first = generator.generate(DAY)
+    assert first.sections[0].items[0].topics == ["RAG", "Agents", "Coding"]
+    assert generator.generate(DAY).model_dump_json() == first.model_dump_json()
+    rebuilt = generator.generate(DAY, rebuild=True)
+    assert rebuilt.digest_id != first.digest_id
+    assert rebuilt.sections == first.sections
+    assert generator.generate(DAY).model_dump_json() == rebuilt.model_dump_json()

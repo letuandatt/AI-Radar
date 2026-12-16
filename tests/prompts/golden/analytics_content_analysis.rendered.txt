@@ -25,8 +25,8 @@ Classify the overall sentiment towards the AI/technology discussed:
 - "neutral"
 
 4. key_claims
-Extract up to 3 factual claims or key takeaways from the text.
-Each claim must be a single, concise sentence.
+Extract 1-3 facts directly supported by the title and body. Start with the headline result. Use one plain sentence per claim, starting with the full subject name, without prefixes or labels.
+Keep the original actor, product, numbers, units, time span, rank and named benchmark. Report fractions as given. Leave unspecified comparison baselines unnamed. Never infer competitors, invent numbers or generalize a case study beyond the named organization. Omit unsupported claims.
 
 5. technical_depth
 Assess the technical depth of the article:

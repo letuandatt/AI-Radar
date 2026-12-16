@@ -72,6 +72,12 @@ def test_end_to_end_preserves_facts_sources_and_input_with_mock_performance(prep
     assert result.sections[1] == document.sections[1]  # Fixed numerical trend table.
     assert result.metadata == document.metadata
     provider.structured_chat.assert_called_once()
+    prompt = provider.structured_chat.call_args.args[0]
+    blocks = payload(prompt)["blocks"]
+    assert document.document_id not in prompt
+    assert [b["block_id"] for b in blocks] == [f"B{i + 1}" for i in range(len(blocks))]
+    assert blocks[0]["evidence_ids"] == ["E1", "E2"]
+    assert result.sections == document.sections
     assert IntelligenceDocument.model_validate_json(result.model_dump_json()) == result
 
 
@@ -126,7 +132,7 @@ def test_duplicate_prose_is_removed_within_section(prepared):
 
 
 @pytest.mark.parametrize(
-    "mode", ["missing", "duplicate", "unknown", "evidence", "numbers", "issues"]
+    "mode", ["missing", "duplicate", "unknown", "evidence", "swapped", "numbers", "issues"]
 )
 def test_invalid_llm_edits_fail_without_mutating_input(prepared, mode):
     document, refiner, provider = prepared
@@ -142,6 +148,8 @@ def test_invalid_llm_edits_fail_without_mutating_input(prepared, mode):
             response["edits"][0]["block_id"] = "invented"
         elif mode == "evidence":
             response["edits"][0]["evidence_ids"] = ["invented"]
+        elif mode == "swapped":
+            response["edits"][0]["evidence_ids"].reverse()
         elif mode == "numbers":
             response["edits"][0]["text"] = "Unsupported numeric claim 999."
         else:

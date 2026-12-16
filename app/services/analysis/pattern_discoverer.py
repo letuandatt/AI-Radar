@@ -1,6 +1,7 @@
 """Temporal patterns from first-observed analyses, with evidence-grounded descriptions."""
 
 import json
+import re
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from statistics import fmean, pstdev
@@ -10,6 +11,7 @@ from uuid import NAMESPACE_URL, uuid5
 from app.core.logger import get_logger
 from app.integrations.llm.provider import LLMProvider
 from app.prompts.builder import PromptBuilder
+from app.prompts.id_mapper import IdMapper
 from app.prompts.loader import PromptLoader
 from app.services.analysis.models import (
     DiscoveredPattern,
@@ -21,6 +23,72 @@ from app.services.analysis.topics import source_labels, topic_signals
 from app.services.repository.access_service import RepositoryAccessService
 
 logger = get_logger(__name__)
+
+
+def _measured_description(item: dict[str, Any]) -> str:
+    """Describe only the observation window that produced this candidate's evidence."""
+    topic, kind = item["topic"], item["pattern_type"]
+    metrics, days = item["metrics"], item["time_window_days"]
+    evidence_count = len(set(item["evidence_ids"]))
+    error = ValueError(f"Insufficient measurements for pattern {item['pattern_id']}")
+
+    def count(name: str) -> int:
+        value = metrics.get(name)
+        if type(value) is not int or value < 0:
+            raise error
+        return value
+
+    if not topic.strip() or not evidence_count:
+        raise error
+    if kind == "emerging":
+        recent, sources = count("recent_count"), count("current_source_count")
+        if (
+            recent != evidence_count
+            or count("emerging_baseline_count")
+            or not 1 <= sources <= recent
+        ):
+            raise error
+        return (
+            f"Chủ đề {topic} mới xuất hiện trong dữ liệu với {recent} bài từ {sources} nguồn "
+            f"trong 7 ngày qua, sau {days} ngày không ghi nhận bài nào."
+        )
+    if kind == "recurring":
+        covered = count("weekly_window_days")
+        total = count("current_count") - count("weekly_excluded_count")
+        if total != evidence_count or covered != days // 7 * 7:
+            raise error
+        return (
+            f"Chủ đề {topic} lặp lại với {total} bài trong {covered} ngày gần nhất "
+            f"({covered // 7} khoảng 7 ngày)."
+        )
+    if kind == "declining":
+        previous, current = count("previous_count"), count("current_count")
+        if previous + current != evidence_count or previous <= current:
+            raise error
+        return (
+            f"Chủ đề {topic} giảm từ {previous} bài trong {days} ngày trước đó "
+            f"xuống {current} bài trong {days} ngày gần nhất."
+        )
+    raise error
+
+
+def _is_grounded(text: str, topic: str, measured: str) -> bool:
+    """Require a topic and a measured article count; reject unsupported quantities."""
+    body = text.casefold()
+    if topic.casefold() not in body:
+        return False
+    body = body.replace(topic.casefold(), "")
+    facts = measured.replace(topic, "")
+    # Exclude numbers in topic names (e.g. GPT-4) from the count comparison.
+    quantities = r"\d+(?:[.,]\d+)?\s*(?:bài|nguồn|ngày|khoảng|%)?"
+    reported = [q.strip() for q in re.findall(quantities, body)]
+    allowed = [q.strip() for q in re.findall(quantities, facts)]
+
+    # Preserve every observed count, including zero and the direction of a decline.
+    def counts(values: list[str]) -> list[str]:
+        return [q for q in values if q.endswith(("bài", "nguồn"))]
+
+    return counts(reported) == counts(allowed) and set(reported) <= set(allowed)
 
 
 class PatternDiscoverer:
@@ -76,6 +144,7 @@ class PatternDiscoverer:
         if not candidates:
             return []
         patterns: list[DiscoveredPattern] = []
+        fallbacks = 0
         for offset in range(0, len(candidates), self._batch_size):
             batch = candidates[offset : offset + self._batch_size]
             logger.info(
@@ -84,8 +153,20 @@ class PatternDiscoverer:
                 (len(candidates) + self._batch_size - 1) // self._batch_size,
                 len(batch),
             )
+            measured = {item["pattern_id"]: _measured_description(item) for item in batch}
+            pattern_ids = IdMapper("P", measured, offset=offset)
             payload = [
-                {key: item[key] for key in ("pattern_id", "pattern_type", "topic", "metrics")}
+                {
+                    "pattern_id": pattern_ids.encode(item["pattern_id"]),
+                    "pattern_type": item["pattern_type"],
+                    "topic": item["topic"],
+                    "observation": measured[item["pattern_id"]],
+                    "metrics": {
+                        key: item["metrics"][key]
+                        for key in ("weekly_window_days", "weekly_excluded_count")
+                        if item["pattern_type"] == "recurring"
+                    },
+                }
                 for item in batch
             ]
             prompt = (
@@ -94,16 +175,24 @@ class PatternDiscoverer:
                 .build()
             )
             output = self._llm.structured_chat(prompt, PatternDescriptions)
-            ids = [description.pattern_id for description in output.descriptions]
-            expected = {item["pattern_id"] for item in batch}
-            if len(ids) != len(set(ids)) or set(ids) != expected:
+            descriptions = {
+                pattern_ids.decode(item.pattern_id): item.description
+                for item in output.descriptions
+            }
+            if len(output.descriptions) != len(batch) or descriptions.keys() != measured.keys():
                 raise ValueError("LLM descriptions must match every candidate ID exactly once")
-            descriptions = {item.pattern_id: item.description for item in output.descriptions}
-            patterns.extend(
-                DiscoveredPattern(**item, description=descriptions[item["pattern_id"]])
-                for item in batch
-            )
-        logger.info("Pattern discovery: saving %d patterns and daily snapshots", len(patterns))
+            for item in batch:
+                identity = item["pattern_id"]
+                text = descriptions[identity]
+                if not _is_grounded(text, item["topic"], measured[identity]):
+                    text = measured[identity]
+                    fallbacks += 1
+                patterns.append(DiscoveredPattern(**item, description=text))
+        logger.info(
+            "Pattern discovery: saving %d patterns and daily snapshots, fallbacks=%d",
+            len(patterns),
+            fallbacks,
+        )
         return self._access.save_discovered_patterns(patterns, observed_at=now)
 
     def get_pattern_history(self, pattern_id: str) -> list[PatternSnapshot]:
