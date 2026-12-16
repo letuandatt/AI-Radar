@@ -277,7 +277,8 @@ async def test_batch_analyzes_ten_distinct_objects(
 
     prompts = [call.args[0] for call in mock_llm_provider.structured_chat.call_args_list]
     for item in items:
-        wrapped = f"<untrusted_data>\n{escape(item.content_text)}\n</untrusted_data>"
+        source = f"Title: {item.title}\nBody: {item.content_text}"
+        wrapped = f"<untrusted_data>\n{escape(source)}\n</untrusted_data>"
         assert sum(wrapped in prompt for prompt in prompts) == 1
 
     for call in mock_llm_provider.structured_chat.call_args_list:

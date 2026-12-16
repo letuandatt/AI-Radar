@@ -16,6 +16,7 @@ Architecture:
 
 import asyncio
 import time
+from html import escape
 from pathlib import Path
 from typing import cast
 
@@ -26,6 +27,7 @@ from app.integrations.llm.provider import LLMProvider
 from app.models.enriched_article import EnrichedArticle
 from app.models.metadata import ExtractionResult
 from app.models.normalized_article import NormalizedArticle
+from app.services.article_evidence import clean_article_statement
 from app.services.extraction.content_sanitizer import ContentSanitizer
 
 logger = get_logger(__name__)
@@ -275,7 +277,8 @@ class MetadataExtractor:
             )
 
         # Step 2: Sanitize content (SEC-001 pre-processing)
-        sanitized_content = self._sanitizer.sanitize(article.content)
+        source = f"Title: {article.title}\nBody: {article.content}"
+        sanitized_content = escape(self._sanitizer.sanitize(source), quote=False)
 
         # Step 3+4: Build prompt, call provider in a worker thread
         prompt_text = self._prompt.format(content_text=sanitized_content)
@@ -300,4 +303,5 @@ class MetadataExtractor:
             article.title[:50],
         )
 
-        return result
+        summary = clean_article_statement(result.summary, sanitized_content)
+        return result.model_copy(update={"summary": summary})
