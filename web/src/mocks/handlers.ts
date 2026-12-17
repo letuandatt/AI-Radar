@@ -10,7 +10,7 @@ import {
   getGetSourceHealthMockHandler,
 } from '../api/generated.msw';
 
-import type { BrowsePage } from '../api/generated';
+import type { BrowsePage, ChatQueryRequest, ChatResponse } from '../api/generated';
 import { schemas } from './schemas';
 
 const empty: BrowsePage = {
@@ -54,6 +54,25 @@ export const handlers = [
     method: 'hybrid',
     retrieval_time_ms: 0,
   })),
+
+  http.post('*/api/v1/chat/query', async ({ request }) => {
+    const body = await request.json() as ChatQueryRequest;
+    const parts = ['**Retrieval** finds relevant passages. ', 'Generation uses them to answer with sources [K1].'];
+    const data: ChatResponse = {
+      conversation_id: body.conversation_id ?? crypto.randomUUID(),
+      answer: parts.join(''), grounded: true, confidence: 0.91,
+      citations: [{ label: 'K1', knowledge_id: body.context_knowledge_id ?? 'demo-rag',
+        title: 'Retrieval-augmented generation', url: 'https://arxiv.org/abs/2005.11401', relevance_score: 0.92 }],
+    };
+    if (!request.headers.get('accept')?.includes('text/event-stream')) return HttpResponse.json(data);
+    const frame = (event: string, payload: unknown) =>
+      'event: ' + event + '\ndata: ' + JSON.stringify(payload) + '\n\n';
+    return HttpResponse.text(
+      frame('meta', { conversation_id: data.conversation_id, phase: 'retrieving' }) +
+      parts.map(text => frame('token', { text })).join('') + frame('done', data),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    );
+  }),
 
   http.all('*/api/v1/*', () =>
     HttpResponse.json(

@@ -4,11 +4,16 @@ import { Radio, SquarePen, X } from 'lucide-react';
 import { localDay, useChatStore } from '../../store/chatStore';
 import { ChatWidgetTrigger } from './ChatWidgetTrigger';
 import { ChatErrorBoundary } from './ChatErrorBoundary';
+import { ChatInput } from './ChatInput';
+import { MessageList } from './MessageList';
+import { useChat } from '../../hooks/useChat';
 import './chat.css';
 
 export function ChatWidget() {
   const { isOpen, open, close, contextKnowledgeId, contextTitle, clearContext,
-    newChat, conversationId, ensureSession } = useChatStore();
+    messages, ensureSession } = useChatStore();
+  const { newChat, send, retry, isStreaming } = useChat();
+  const newSession = messages.length === 0;
   const panel = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -50,7 +55,7 @@ export function ChatWidget() {
 
   useEffect(() => {
     if (isOpen) (panel.current?.querySelector('textarea') ?? panel.current)?.focus({ preventScroll: true });
-  }, [isOpen, contextKnowledgeId]);
+  }, [isOpen, contextKnowledgeId, newSession]);
 
   if (!isOpen) return <ChatWidgetTrigger onClick={open} />;
   return (
@@ -67,11 +72,10 @@ export function ChatWidget() {
           <button type="button" onClick={clearContext} aria-label="Clear context"><X size={16} /></button>
         </div>
       )}
-      <ChatErrorBoundary key={conversationId}>
-        <div className="chat-messages" role="log" aria-label="Conversation">
-          {useChatStore.getState().messages.map(message => <p key={message.id}>{message.content}</p>)}
-        </div>
+      <ChatErrorBoundary key={String(newSession)}>
+        <MessageList onSend={send} onRetry={retry} />
       </ChatErrorBoundary>
+      <ChatInput onSend={send} disabled={isStreaming} />
     </section>
   );
 }
