@@ -1,3 +1,4 @@
+import { AskAIButton } from '../components/chat/AskAIButton';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 
@@ -193,6 +194,7 @@ export function KnowledgeDetailPage() {
             <ArrowUpRight size={16} />
           </a>
         )}
+        <AskAIButton story={item} detail />
       </div>
 
       <Cover large variant={1} />
