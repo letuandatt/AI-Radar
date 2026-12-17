@@ -17,7 +17,7 @@ def settings():
         groq_api_key=SecretStr("test-key"),
         groq_model="configured-api-model",
         llm_primary_provider="ollama",
-        llm_fallback_providers=["groq", "ollama"],
+        llm_fallback_providers=["groq"],
         llm_daily_budget_usd=0.5,
         llm_rate_limit_rpm=12,
         llm_daily_request_limit=20,
@@ -38,17 +38,20 @@ def test_standalone_keeps_limits_and_never_constructs_ollama():
     assert chain.cost_tracker.daily_token_limit == 10_000
     assert chain._rate_limiter is not None
     assert config.llm_primary_provider == "ollama"
-    assert config.llm_fallback_providers == ["groq", "ollama"]
+    assert config.llm_fallback_providers == ["groq"]
     assert groq.call_args.kwargs["model_name"] == "configured-api-model"
     ollama.assert_not_called()
     groq.return_value.structured_chat.assert_not_called()
 
 
-def test_main_shares_controls_and_does_not_fall_back():
+@pytest.mark.parametrize("method", ["chat", "structured_chat"])
+def test_main_shares_controls_and_does_not_fall_back(method):
     tracker = CostTracker(daily_budget_usd=0.5)
     limiter, local, remote = Mock(), Mock(), Mock()
     remote.estimate_cost.return_value = 0.1
-    remote.structured_chat.side_effect = TransientLLMError("API unavailable")
+    args = ("article",) if method == "chat" else ("article", BaseModel)
+    invoke = getattr(remote, method)
+    invoke.side_effect = TransientLLMError("API unavailable")
     original = LLMProviderChain([local], rate_limiter=limiter, cost_tracker=tracker)
     with patch("app.integrations.llm.factory.GroqProvider", return_value=remote) as groq:
         manual = create_manual_llm_chain(settings(), shared_chain=original)
@@ -56,16 +59,17 @@ def test_main_shares_controls_and_does_not_fall_back():
     assert groq.call_args.kwargs["cost_tracker"] is tracker
     assert original._providers == [local]
     with pytest.raises(TransientLLMError):
-        manual.structured_chat("article", BaseModel)
+        getattr(manual, method)(*args)
     limiter.wait_and_acquire.assert_called_once_with(timeout=30.0)
-    local.structured_chat.assert_not_called()
+    assert not local.mock_calls
 
-    remote.structured_chat.reset_mock()
+    invoke.assert_called_once_with(*args)
+    invoke.reset_mock()
     tracker.current_cost = 0.5
     with pytest.raises(BudgetExceededError):
-        manual.structured_chat("article", BaseModel)
-    remote.structured_chat.assert_not_called()
-    local.structured_chat.assert_not_called()
+        getattr(manual, method)(*args)
+    invoke.assert_not_called()
+    assert not local.mock_calls
 
 
 @pytest.mark.parametrize("field,value", [("groq_api_key", SecretStr(" ")), ("groq_model", " ")])

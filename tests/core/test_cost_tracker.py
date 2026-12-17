@@ -21,6 +21,14 @@ class TestCostTracker:
         with pytest.raises(BudgetExceededError):
             tracker.track("groq", "llama-3.1-70b", 1000, 500, 0.6)
 
+    def test_exact_limit_allows_free_calls_but_no_more_spending(self):
+        tracker = CostTracker(daily_budget_usd=1.0)
+        tracker.track("groq", "paid", 100, 10, 1.0)
+        assert not tracker.check_budget(0.01).allowed
+        assert tracker.check_budget(0.0).allowed
+        tracker.track("ollama", "local", 10, 5, 0.0)
+        assert tracker.snapshot() == {"requests_today": 2, "tokens_today": 125, "current_cost": 1.0}
+
     def test_remaining_budget(self):
         tracker = CostTracker(daily_budget_usd=10.0)
         tracker.track("ollama", "qwen3:4b", 100, 50, 3.0)

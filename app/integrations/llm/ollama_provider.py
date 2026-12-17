@@ -62,7 +62,7 @@ class OllamaProvider:
             except CircuitBreakerOpenError:
                 raise
             except Exception as e:
-                raise classify_llm_error(e) from e
+                raise classify_llm_error(e) from None
             latency_ms = (time.time() - start_time) * 1000
 
             response_text = self._content_to_str(response.content)
@@ -135,19 +135,17 @@ class OllamaProvider:
             except CircuitBreakerOpenError:
                 raise
             except Exception as e:
-                raise classify_llm_error(e) from e
+                raise classify_llm_error(e) from None
             latency_ms = (time.time() - start_time) * 1000
 
             parsed = raw_result.get("parsed")
             parsing_error = raw_result.get("parsing_error")
             if parsing_error is not None:
                 raise cast(BaseException, parsing_error)
-            if parsed is None:
+            if not isinstance(parsed, schema):
                 raise ValueError("Structured output parsing failed")
 
-            response_text = (
-                parsed.model_dump_json() if isinstance(parsed, BaseModel) else str(parsed)
-            )
+            response_text = parsed.model_dump_json()
 
             tokens_in, tokens_out = read_usage(raw_result.get("raw"))
             tokens_estimated = False
@@ -175,7 +173,7 @@ class OllamaProvider:
                 )
 
             self._circuit_breaker.record_success()
-            return cast(T, parsed)
+            return parsed
 
         except Exception as e:
             self._circuit_breaker.record_failure()

@@ -1,12 +1,18 @@
 """Tests for LLM providers."""
 
-from unittest.mock import MagicMock, patch
+from traceback import format_exception
+from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from app.core.circuit_breaker import CircuitBreakerOpenError
-from app.core.exceptions import BudgetExceededError, PermanentLLMError, TransientLLMError
+from app.core.exceptions import (
+    BudgetExceededError,
+    PermanentLLMError,
+    RateLimitWaitTimeoutError,
+    TransientLLMError,
+)
 from app.integrations.llm.factory import LLMProviderFactory
 from app.integrations.llm.groq_provider import GroqProvider
 from app.integrations.llm.ollama_provider import OllamaProvider
@@ -540,3 +546,184 @@ def test_ollama_only_factory_chain_does_not_fallback(method):
 
         getattr(provider, method).assert_called_once_with(*args)
         mock_groq.assert_not_called()
+
+
+_KEY_MARKER = "fake-key-marker-T237"
+
+
+@pytest.fixture(params=[("ollama", "groq"), ("groq", "ollama")], ids=["local-first", "api-first"])
+def provider_pair(request, monkeypatch, caplog):
+    """Build real adapters, replacing only SDK clients and clocks."""
+    primary, fallback = request.param
+    caplog.set_level("DEBUG")
+    clock = Mock()
+    clock.time.return_value = 100.0
+    monkeypatch.setattr("app.core.retry.time", clock)
+    monkeypatch.setattr("app.core.circuit_breaker.time", clock)
+    monkeypatch.setattr("app.core.rate_limiter.time", clock)
+    with (
+        patch("app.integrations.groq.groq_client.ChatGroq") as groq,
+        patch("app.integrations.ollama.ollama_client.ChatOllama") as ollama,
+    ):
+        chain = LLMProviderFactory.create(
+            primary_provider=primary,
+            fallback_providers=[fallback],
+            groq_api_key=SecretStr(_KEY_MARKER),
+            groq_model="api-model",
+            ollama_model="local-model",
+            rate_limit_rpm=120,
+            rate_limit_wait_timeout=0.2,
+        )
+        assert groq.call_args.kwargs["max_retries"] == 0
+        assert groq.call_args.kwargs["api_key"].get_secret_value() == _KEY_MARKER
+        models = {"groq": groq.return_value, "ollama": ollama.return_value}
+        assert [p.get_provider_name() for p in chain._providers] == [primary, fallback]
+        yield chain, models, clock
+    for phase in ("setup", "call"):
+        for record in caplog.get_records(phase):
+            assert _KEY_MARKER not in record.getMessage()
+
+
+def test_adapter_identity_and_cost(provider_pair):
+    chain, _, _ = provider_pair
+    for adapter in chain._providers:
+        name = adapter.get_provider_name()
+        assert adapter.get_model_name() == {"groq": "api-model", "ollama": "local-model"}[name]
+        estimate = adapter.estimate_cost("question")
+        assert isinstance(estimate, float)
+        if name == "groq":
+            assert estimate > 0
+        else:
+            assert estimate == 0.0
+
+
+@pytest.mark.parametrize("method", ["chat", "structured_chat"])
+@pytest.mark.parametrize(
+    "scenario,adapter_order,send_order,waits,error",
+    [
+        ("success", [0], [0], 0, None),
+        ("transient", [0, 1], [0, 0, 0, 1], 2, None),
+        ("open", [0, 1], [1], 0, None),
+        ("permanent", [0], [0], 0, PermanentLLMError),
+        ("both_fail", [0, 1], [0, 0, 0, 1, 1, 1], 4, TransientLLMError),
+        ("out_of_budget", [], [], 0, BudgetExceededError),
+        ("timeout", [], [], 1, RateLimitWaitTimeoutError),
+    ],
+)
+def test_chain_and_transport_attempts(
+    provider_pair, method, scenario, adapter_order, send_order, waits, error
+):
+    chain, models, clock = provider_pair
+    first, second = chain._providers
+    primary, fallback = first.get_provider_name(), second.get_provider_name()
+    structured = method == "structured_chat"
+    args = ("question", SampleSchema) if structured else ("question",)
+    attempts = Mock()
+    sends = Mock()
+    transports = {}
+    for adapter in chain._providers:
+        name = adapter.get_provider_name()
+        # Wrap the decorated method so retries are observed only at the SDK boundary.
+        spy = Mock(wraps=getattr(adapter, method))
+        setattr(adapter, method, spy)
+        attempts.attach_mock(spy, name)
+        model = models[name]
+        invoke = model.with_structured_output.return_value.invoke if structured else model.invoke
+        sends.attach_mock(invoke, name)
+        transports[name] = invoke
+        invoke.return_value = (
+            _structured_result(SampleSchema(answer=name, confidence=1.0))
+            if structured
+            else Mock(content=name, usage_metadata=None)
+        )
+
+    names = (primary, fallback)
+    expected_attempts = [names[i] for i in adapter_order]
+    expected_sends = [names[i] for i in send_order]
+    if scenario in ("transient", "both_fail"):
+        transports[primary].side_effect = TimeoutError(f"timeout {_KEY_MARKER}")
+        if scenario == "both_fail":
+            unavailable = RuntimeError(f"upstream echoed {_KEY_MARKER}")
+            unavailable.status_code = 503
+            transports[fallback].side_effect = unavailable
+    elif scenario == "open":
+        for _ in range(5):
+            first._circuit_breaker.record_failure()
+    elif scenario == "permanent":
+        transports[primary].side_effect = PermissionError(f"unauthorized {_KEY_MARKER}")
+    elif scenario == "out_of_budget":
+        chain.cost_tracker.daily_request_limit = 0
+    elif scenario == "timeout":
+        chain._rate_limiter.tokens = 0
+        clock.time.side_effect = [100.0, 100.0, 100.0, 100.3]
+
+    if error:
+        with pytest.raises(error) as exc:
+            getattr(chain, method)(*args)
+        assert _KEY_MARKER not in "".join(format_exception(exc.value))
+        if scenario == "both_fail":
+            assert "503" in str(exc.value)
+    else:
+        result = getattr(chain, method)(*args)
+        winner = expected_sends[-1]
+        if structured:
+            assert isinstance(result, SampleSchema)
+            assert result.answer == winner
+            models[winner].with_structured_output.assert_called_once_with(
+                SampleSchema, include_raw=True
+            )
+        else:
+            assert result == winner
+
+    assert attempts.mock_calls == [getattr(call, name)(*args) for name in expected_attempts]
+    assert sends.mock_calls == [getattr(call, name)("question") for name in expected_sends]
+    assert clock.sleep.call_count == waits
+
+
+@pytest.mark.parametrize("method", ["chat", "structured_chat"])
+def test_denied_groq_is_skipped_before_transport(method):
+    with (
+        patch("app.integrations.groq.groq_client.ChatGroq") as remote,
+        patch("app.integrations.ollama.ollama_client.ChatOllama") as local,
+    ):
+        chain = LLMProviderFactory.create(
+            primary_provider="groq",
+            fallback_providers=["ollama"],
+            groq_api_key=SecretStr(_KEY_MARKER),
+            daily_budget_usd=0.0,
+        )
+        if method == "chat":
+            local.return_value.invoke.return_value = Mock(content="ok", usage_metadata=None)
+            assert chain.chat("question") == "ok"
+        else:
+            parsed = SampleSchema(answer="ok", confidence=1.0)
+            local.return_value.with_structured_output.return_value.invoke.return_value = (
+                _structured_result(parsed)
+            )
+            assert chain.structured_chat("question", SampleSchema) == parsed
+        assert not remote.return_value.mock_calls
+        assert chain.cost_tracker.requests_today == 1
+
+
+@pytest.mark.parametrize("outcome", ["validation_error", "missing", "wrong_type"])
+def test_schema_failure_never_returns_raw_or_uses_fallback(provider_pair, outcome):
+    chain, models, clock = provider_pair
+    first, second = chain._providers
+    model = models[first.get_provider_name()]
+    invoke = model.with_structured_output.return_value.invoke
+    response = _structured_result()
+    if outcome == "validation_error":
+        with pytest.raises(ValidationError) as invalid:
+            SampleSchema.model_validate({"answer": "missing confidence"})
+        response["parsing_error"] = invalid.value
+    elif outcome == "wrong_type":
+        response["parsed"] = {"answer": "unvalidated"}
+    invoke.return_value = response
+    with pytest.raises(ValueError) as exc:
+        chain.structured_chat("question", SampleSchema)
+    if outcome == "validation_error":
+        assert exc.value is invalid.value
+    assert _KEY_MARKER not in str(exc.value)
+    invoke.assert_called_once_with("question")
+    assert not models[second.get_provider_name()].mock_calls
+    clock.sleep.assert_not_called()
