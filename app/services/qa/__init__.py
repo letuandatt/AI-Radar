@@ -1,5 +1,6 @@
 """Public contracts and services for question answering."""
 
+from app.services.qa.answer_validator import AnswerValidator
 from app.services.qa.context_assembler import ContextAssembler
 from app.services.qa.context_selector import ContextSelector
 from app.services.qa.context_validator import ContextValidator
@@ -23,6 +24,7 @@ from app.services.qa.semantic_searcher import SemanticSearcher
 
 __all__ = [
     "AnswerValidationError",
+    "AnswerValidator",
     "Candidate",
     "ContextAssembler",
     "ContextBlock",

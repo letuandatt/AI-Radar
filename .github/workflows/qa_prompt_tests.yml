@@ -1,0 +1,48 @@
+name: QA prompt regression
+
+on:
+  push:
+    paths:
+      - ".github/workflows/qa_prompt_tests.yml"
+      - "app/prompts/**"
+      - "app/services/qa/**"
+      - "prompts/**"
+      - "tests/prompts/**"
+      - "tests/services/qa/test_qa_prompt*.py"
+      - "requirements*.txt"
+  pull_request:
+    paths:
+      - ".github/workflows/qa_prompt_tests.yml"
+      - "app/prompts/**"
+      - "app/services/qa/**"
+      - "prompts/**"
+      - "tests/prompts/**"
+      - "tests/services/qa/test_qa_prompt*.py"
+      - "requirements*.txt"
+
+permissions:
+  contents: read
+
+jobs:
+  prompt-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: "requirements*.txt"
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - run: >-
+          python -m pytest -q tests/prompts
+          tests/services/qa/test_qa_prompt.py
+          tests/services/qa/test_qa_prompt_security.py
+          tests/services/qa/test_qa_prompt_regression.py
