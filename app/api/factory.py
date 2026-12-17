@@ -19,6 +19,7 @@ from app.services.app_service import ApplicationService
 from app.services.email.subscriber_service import SubscriberService
 from app.services.feedback.service import FeedbackService
 from app.services.knowledge.manual_add_service import ManualAddService
+from app.services.qa import ChatService, QAService
 from app.services.repository.browse_service import BrowseService
 from app.services.repository.query_models import InvalidQueryError, RepositoryError
 from app.services.retrieval.retrieval_models import RetrievalError
@@ -34,6 +35,8 @@ class WebServices:
     retrieval: RetrievalService | None = None
     manual_add: ManualAddService | None = None
     feedback: FeedbackService | None = None
+    qa: QAService | None = None
+    chat: ChatService | None = None
 
 
 def create_app(

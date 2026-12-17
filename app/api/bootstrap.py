@@ -4,6 +4,7 @@ from app.api.config import WebConfig
 from app.api.factory import WebServices, create_app
 from app.api.server import WebServer
 from app.services.feedback.service import FeedbackService
+from app.services.qa import ChatService, QAService
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_service import BrowseService
 from app.storage.knowledge.browse_store import SQLiteBrowseStore
@@ -17,6 +18,8 @@ def start_web(
     *,
     llm_chain=None,
     importance_config=None,
+    qa: QAService | None = None,
+    chat: ChatService | None = None,
 ) -> WebServer:
     """Reuse existing services; optional callbacks keep their existing route paths."""
     subscribers, secret = None, ""
@@ -58,6 +61,8 @@ def start_web(
         retrieval,
         manual_add,
         FeedbackService(access),
+        qa=qa,
+        chat=chat,
     )
     return WebServer(
         create_app(bound, config=config, subscribers=subscribers, webhook_secret=secret), config

@@ -4,6 +4,8 @@ This module bridges the application settings and the RepositoryInitializer,
 keeping database-specific configuration details out of the application core.
 """
 
+from typing import TYPE_CHECKING
+
 from app.config.settings import Settings, get_settings
 from app.core.logger import get_logger
 from app.services.analysis.content_analyzer import ContentAnalyzer
@@ -13,6 +15,11 @@ from app.services.analysis.service import AnalysisService
 from app.services.repository.config import RepositoryConfig
 from app.services.repository.initializer import RepositoryInitializer
 from app.services.trend.identifier import TrendIdentifier
+
+if TYPE_CHECKING:
+    from app.integrations.llm.provider import LLMProvider
+    from app.services.qa import ChatService, QAService
+    from app.services.retrieval.retrieval_service import RetrievalService
 
 logger = get_logger(__name__)
 
@@ -274,3 +281,57 @@ def create_digest_service(initializer: RepositoryInitializer, settings: Settings
         RepositoryAccessService(initializer.sqlite_store),
         DigestConfig(importance=settings.importance),
     )
+
+
+def create_qa_service(
+    initializer: RepositoryInitializer,
+    retrieval_service: "RetrievalService",
+    llm_chain: "LLMProvider",
+    settings: Settings,
+) -> "QAService":
+    """Share retrieval, provider limits and one answer semaphore across all web requests."""
+    from app.prompts.loader import PromptLoader
+    from app.services.qa import (
+        AnswerFormatter,
+        AnswerGenerator,
+        AnswerValidator,
+        ContextAssembler,
+        ContextSelector,
+        ContextValidator,
+        QAPromptFactory,
+        QAService,
+        QueryAnalyzer,
+        RAGExecutor,
+        RankingService,
+        SemanticSearcher,
+    )
+    from app.services.repository.access_service import RepositoryAccessService
+    from app.services.repository.browse_service import BrowseService
+    from app.storage.knowledge.browse_store import SQLiteBrowseStore
+
+    config = settings.qa
+    access = RepositoryAccessService(initializer.sqlite_store)
+    browse = BrowseService(access, SQLiteBrowseStore(initializer.config.sqlite_path))
+    loader = PromptLoader()
+    executor = RAGExecutor(
+        QueryAnalyzer(llm_chain, loader, config),
+        SemanticSearcher(retrieval_service, browse, access, config, RankingService(config)),
+        ContextSelector(config),
+        ContextAssembler(access, config),
+        ContextValidator(config),
+        QAPromptFactory(loader, config),
+        AnswerGenerator(llm_chain, config),
+        AnswerValidator(config),
+        config,
+    )
+    return QAService(executor, AnswerFormatter(config))
+
+
+def create_chat_service(
+    initializer: RepositoryInitializer, qa_service: "QAService", settings: Settings
+) -> "ChatService":
+    """Check pinned records against the same live store used by QA."""
+    from app.services.qa import ChatService
+    from app.services.repository.access_service import RepositoryAccessService
+
+    return ChatService(qa_service, RepositoryAccessService(initializer.sqlite_store), settings.qa)
