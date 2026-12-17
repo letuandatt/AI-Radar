@@ -85,6 +85,11 @@ class ChatService:
         context_knowledge_id: str | None = None,
     ) -> ChatResponse:
         cid = self._conversation_id(query, conversation_id)
+        # Even query analysis costs a model call. An empty collection has no evidence.
+        if not self._access.has_live_items():
+            if context_knowledge_id is not None:
+                raise QANotFoundError("Knowledge item not found")
+            return ChatResponse(conversation_id=cid, answer="", grounded=False, confidence=0.0)
         answer = self._qa.ask(query, context_knowledge_id=context_knowledge_id)
         return self._to_response(cid, answer)
 

@@ -1,4 +1,4 @@
-"""E2E smoke tests (P1.10): the four incident scenarios that matter.
+"""E2E smoke tests (P1.10): pipeline and chat scenarios.
 
 FakeSource articles + fake LLM + REAL SQLite/state storage — the same
 component stack the entrypoints use. Scenario names map to the P1.10 DoD:
@@ -274,3 +274,57 @@ class TestLLMFailReplayScenario:
 
 def _extraction() -> ExtractionResult:
     return ExtractionResult(summary="s", topics=["ai"], entities=["e"], relevance_score=0.9)
+
+
+def test_chat_with_local_evidence_and_empty_collection(tmp_path):
+    """Exercise both factories with SQLite, including the no-provider empty path."""
+    from contextlib import closing
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import pytest
+
+    from app.config.qa import QAConfig
+    from app.services.qa import AnswerDraft, QANotFoundError
+    from app.services.repository.bootstrap import create_chat_service, create_qa_service
+    from app.services.retrieval.retrieval_models import RetrievalResponse
+    from app.services.retrieval.retrieval_service import RetrievalService
+    from tests.fakes.analysis import make_analysis, make_knowledge
+    from tests.fakes.llm import make_qa_provider
+
+    db = tmp_path / "chat.db"
+    question = "What is in the article?"
+    item = make_knowledge(make_analysis(1))
+    provider = make_qa_provider(
+        "AI research",
+        AnswerDraft(
+            answer="The article contains AI research evidence [K1].",
+            citation_ids=["K1"],
+            confidence=0.9,
+        ),
+    )
+    settings = SimpleNamespace(qa=QAConfig())
+    retrieval = Mock(spec=RetrievalService)
+    retrieval.search.return_value = RetrievalResponse(query="AI research")
+    retrieval.get_related_items.return_value = RetrievalResponse(query=item.id)
+    with closing(SQLiteKnowledgeStore(db)) as store:
+        init = SimpleNamespace(config=SimpleNamespace(sqlite_path=db), sqlite_store=store)
+        qa = create_qa_service(init, retrieval, provider, settings)
+        chat = create_chat_service(init, qa, settings)
+
+        empty = chat.ask(question, conversation_id="empty")
+        assert not empty.grounded and not empty.citations and empty.conversation_id == "empty"
+        assert not provider.calls
+        retrieval.search.assert_not_called()
+
+        store.save_objects([item])
+        answer = chat.ask(question, context_knowledge_id=item.id)
+        assert answer.grounded and "[K1]" in answer.answer
+        assert answer.citations[0].knowledge_id == item.id
+        assert len(provider.calls) == 2
+
+        assert store.delete_by_id(item.id)
+        assert not chat.ask(question).grounded
+        with pytest.raises(QANotFoundError):
+            chat.ask(question, context_knowledge_id=item.id)
+        assert len(provider.calls) == 2
