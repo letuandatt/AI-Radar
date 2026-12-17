@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.config.importance import ImportanceConfig
 from app.config.qa import QAConfig
 
+DEFAULT_LLM_MAX_PROMPT_TOKENS = 12_000
 LLMProviderName = Literal["ollama", "groq"]
 
 
@@ -95,6 +96,11 @@ class Settings(BaseSettings, LLMConfig):
     llm_rate_limit_wait_timeout: float = Field(
         default=30.0,
         description="Max seconds to wait for a rate limiter token before failing a call.",
+    )
+    llm_max_prompt_tokens: int = Field(
+        default=DEFAULT_LLM_MAX_PROMPT_TOKENS,
+        gt=0,
+        description="Maximum estimated input tokens per gateway request.",
     )
     llm_max_concurrent: int = Field(
         default=4,
