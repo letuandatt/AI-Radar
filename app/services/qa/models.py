@@ -286,3 +286,27 @@ class QAAnswer(BaseModel):
     context_items: int = Field(ge=0)
     retrieval_time_ms: float = Field(ge=0)
     answer_time_ms: float = Field(ge=0)
+
+
+class ChatCitation(BaseModel):
+    """A source link for the web chat citation panel."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    knowledge_id: str
+    title: str
+    url: CitationURL
+    relevance_score: Unit
+    label: str | None = None
+
+
+class ChatResponse(BaseModel):
+    """Final chat payload shared by JSON responses and SSE done events."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str
+    answer: str
+    citations: list[ChatCitation] = Field(default_factory=list)
+    grounded: bool
+    confidence: Unit
