@@ -518,7 +518,7 @@ def test_qa_with_local_ollama(tmp_path):
         RankingService,
         SemanticSearcher,
     )
-    from app.services.qa.models import AnswerDraft
+    from app.services.qa.answer_generator import AnswerGenerator
     from app.services.qa.qa_prompt import QAPromptFactory
     from app.services.qa.rag_executor import RAGExecutor
     from app.services.repository.access_service import RepositoryAccessService
@@ -560,10 +560,6 @@ def test_qa_with_local_ollama(tmp_path):
         }
     )
 
-    class LocalAnswerModel:
-        def generate(self, prompt: str) -> AnswerDraft:
-            return chain.structured_chat(prompt, AnswerDraft)
-
     db = tmp_path / "knowledge.db"
     with closing(SQLiteKnowledgeStore(db)) as store:
         store.save_objects([item])
@@ -589,7 +585,7 @@ def test_qa_with_local_ollama(tmp_path):
             ContextAssembler(access, config),
             ContextValidator(config),
             QAPromptFactory(loader, config),
-            LocalAnswerModel(),
+            AnswerGenerator(chain, config),
             AnswerValidator(config),
             config,
         )
