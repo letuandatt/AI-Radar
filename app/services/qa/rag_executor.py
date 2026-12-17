@@ -2,17 +2,16 @@
 
 from dataclasses import asdict, dataclass
 from time import perf_counter
-from typing import Protocol
 
 from app.config.qa import QAConfig
 from app.core.logger import get_logger
+from app.services.qa.answer_validator import AnswerValidator
 from app.services.qa.context_assembler import ContextAssembler
 from app.services.qa.context_selector import ContextSelector
 from app.services.qa.context_validator import ContextValidator
 from app.services.qa.models import (
     AnswerDraft,
     AnswerModel,
-    ContextPack,
     QAError,
     QARequestError,
     QAUnavailableError,
@@ -44,12 +43,6 @@ class _ExecutionMetrics:
         logger.info(" ".join(f"{key}={value}" for key, value in fields.items()), extra=fields)
 
 
-class _AnswerValidator(Protocol):
-    """Validate a draft against the exact pack used for generation."""
-
-    def validate(self, draft: AnswerDraft, pack: ContextPack) -> None: ...
-
-
 class RAGExecutor:
     """Run a single QA request. Providers own retries and concurrency limits."""
 
@@ -62,7 +55,7 @@ class RAGExecutor:
         context_validator: ContextValidator,
         prompt_factory: QAPromptFactory,
         answer_model: AnswerModel,
-        answer_validator: _AnswerValidator,
+        answer_validator: AnswerValidator,
         config: QAConfig,
     ) -> None:
         self._analyzer = analyzer
@@ -118,7 +111,7 @@ class RAGExecutor:
                     draft = self._generate(prompt)
                 finally:
                     metrics.answer_ms = (perf_counter() - answer_start) * 1000
-                self._answer_validator.validate(draft, pack)
+                self._answer_validator.validate_or_raise(draft, pack)
 
             result = RAGResult(
                 analysis=analysis,

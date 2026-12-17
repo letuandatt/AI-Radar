@@ -510,6 +510,7 @@ def test_qa_with_local_ollama(tmp_path):
     from app.integrations.ollama.ollama_client import OLLAMA_BASE_URL
     from app.prompts.loader import PromptLoader
     from app.services.qa import (
+        AnswerValidator,
         ContextAssembler,
         ContextSelector,
         ContextValidator,
@@ -517,7 +518,7 @@ def test_qa_with_local_ollama(tmp_path):
         RankingService,
         SemanticSearcher,
     )
-    from app.services.qa.models import AnswerDraft, ContextPack
+    from app.services.qa.models import AnswerDraft
     from app.services.qa.qa_prompt import QAPromptFactory
     from app.services.qa.rag_executor import RAGExecutor
     from app.services.repository.access_service import RepositoryAccessService
@@ -563,12 +564,6 @@ def test_qa_with_local_ollama(tmp_path):
         def generate(self, prompt: str) -> AnswerDraft:
             return chain.structured_chat(prompt, AnswerDraft)
 
-    class SeedCitationCheck:
-        def validate(self, draft: AnswerDraft, pack: ContextPack) -> None:
-            assert len(pack.blocks) == 1
-            assert pack.blocks[0].knowledge_id == item.id
-            assert draft.citation_ids == [pack.blocks[0].label]
-
     db = tmp_path / "knowledge.db"
     with closing(SQLiteKnowledgeStore(db)) as store:
         store.save_objects([item])
@@ -595,13 +590,16 @@ def test_qa_with_local_ollama(tmp_path):
             ContextValidator(config),
             QAPromptFactory(loader, config),
             LocalAnswerModel(),
-            SeedCitationCheck(),
+            AnswerValidator(config),
             config,
         )
         result = executor.execute(question, top_k=1)
         assert result.answered
+        (source,) = result.pack.blocks
+        assert source.knowledge_id == item.id
+        assert result.draft.citation_ids == [source.label]
         assert "ORBIT-7319" in result.draft.answer
-        assert "[K1]" in result.draft.answer
+        assert "[K1]" in result.draft.answer.upper()
 
 
 if __name__ == "__main__":

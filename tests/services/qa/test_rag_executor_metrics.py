@@ -78,7 +78,11 @@ def test_refusal_and_empty_context_are_distinguishable_on_the_same_executor(capl
     [
         ("searcher.search_ranked", QANotFoundError("missing"), QANotFoundError),
         ("answer_model.generate", RuntimeError("provider secret"), QAUnavailableError),
-        ("answer_validator.validate", AnswerValidationError("bad draft"), AnswerValidationError),
+        (
+            "answer_validator.validate_or_raise",
+            AnswerValidationError("bad draft"),
+            AnswerValidationError,
+        ),
     ],
 )
 def test_failure_also_emits_one_safe_event(caplog, stage, error, expected):

@@ -22,7 +22,7 @@ from tests.services.qa.test_context_selector import ranked_item
 from tests.services.qa.test_context_validator import block, pack
 
 
-def make_executor():
+def make_executor(*, answer_validator=None):
     deps = Mock()
     deps.analyzer.analyze.return_value = QueryAnalysis(
         question="Private question",
@@ -47,7 +47,7 @@ def make_executor():
         deps.context_validator,
         deps.prompt_factory,
         deps.answer_model,
-        deps.answer_validator,
+        deps.answer_validator if answer_validator is None else answer_validator,
         QAConfig(max_top_k=10),
     )
     return executor, deps
@@ -80,7 +80,7 @@ def test_one_pass_in_order_with_clamped_limit_and_original_pin():
         call.context_validator.validate(result.pack),
         call.prompt_factory.build(result.analysis, result.pack),
         call.answer_model.generate(result.prompt),
-        call.answer_validator.validate(result.draft, result.pack),
+        call.answer_validator.validate_or_raise(result.draft, result.pack),
     ]
     assert "Private" not in repr(result)
 
@@ -114,7 +114,7 @@ def test_no_usable_context_never_builds_prompt_or_calls_answer_model():
     deps.context_validator.validate.assert_called_once_with(result.pack)
     deps.prompt_factory.build.assert_not_called()
     deps.answer_model.generate.assert_not_called()
-    deps.answer_validator.validate.assert_not_called()
+    deps.answer_validator.validate_or_raise.assert_not_called()
 
 
 def test_invalid_context_propagates_without_generation():
@@ -149,7 +149,7 @@ def test_unexpected_model_failure_is_sanitized_and_never_retried(caplog):
     assert "RuntimeError" in caplog.text
     assert "secret" not in caplog.text and "Private" not in caplog.text
     deps.answer_model.generate.assert_called_once()
-    deps.answer_validator.validate.assert_not_called()
+    deps.answer_validator.validate_or_raise.assert_not_called()
 
 
 @pytest.mark.parametrize("error", [QAUnavailableError("busy"), KeyboardInterrupt(), SystemExit(1)])
@@ -173,7 +173,7 @@ def test_only_answer_generation_errors_are_mapped():
 def test_answer_validation_failure_propagates():
     executor, deps = make_executor()
     error = AnswerValidationError("marker_missing")
-    deps.answer_validator.validate.side_effect = error
+    deps.answer_validator.validate_or_raise.side_effect = error
     with pytest.raises(AnswerValidationError) as caught:
         executor.execute("question")
     assert caught.value is error
