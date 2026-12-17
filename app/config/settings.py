@@ -1,15 +1,64 @@
 from datetime import time
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.config.importance import ImportanceConfig
 from app.config.qa import QAConfig
 
+LLMProviderName = Literal["ollama", "groq"]
 
-class Settings(BaseSettings):
+
+class LLMConfig(BaseModel):
+    """Validate provider selection without loading environment variables or opening clients."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    groq_api_key: SecretStr = SecretStr("")
+    llm_primary_provider: LLMProviderName = Field(
+        default="ollama",
+        description="Primary LLM provider ('ollama' or 'groq').",
+    )
+    llm_fallback_providers: list[LLMProviderName] = Field(
+        default_factory=list,
+        strict=True,
+        description="Optional single fallback, distinct from the primary provider.",
+    )
+    groq_model: str = Field(
+        default="qwen/qwen3.8-27b",
+        description="Groq model name.",
+    )
+    ollama_model: str = Field(
+        default="qwen3:4b",
+        description="Ollama model name.",
+    )
+
+    @property
+    def provider_order(self) -> tuple[LLMProviderName, ...]:
+        """Return the primary followed by the optional fallback."""
+        return (self.llm_primary_provider, *self.llm_fallback_providers)
+
+    @model_validator(mode="after")
+    def validate_providers(self) -> Self:
+        """Check the entire chain before any provider is constructed."""
+        for index, name in enumerate(self.llm_fallback_providers):
+            if index > 0 or name == self.llm_primary_provider:
+                raise ValueError(f"Invalid llm_fallback_providers.{index}")
+
+        if "ollama" in self.provider_order and not self.ollama_model.strip():
+            raise ValueError("Invalid ollama_model")
+        if "groq" in self.provider_order:
+            if not self.groq_api_key.get_secret_value().strip():
+                raise ValueError("Invalid groq_api_key")
+            if not self.groq_model.strip():
+                raise ValueError("Invalid groq_model")
+        return self
+
+
+class Settings(BaseSettings, LLMConfig):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -18,7 +67,6 @@ class Settings(BaseSettings):
     importance: ImportanceConfig = Field(default_factory=ImportanceConfig)
     qa: QAConfig = Field(default_factory=QAConfig)
 
-    groq_api_key: SecretStr
     cohere_api_key: str
 
     qdrant_url: str
@@ -32,22 +80,6 @@ class Settings(BaseSettings):
     zalo_webhook_secret: str = ""
 
     # --- LLM Config ---
-    llm_primary_provider: str = Field(
-        default="ollama",
-        description="Primary LLM provider ('ollama' or 'groq').",
-    )
-    llm_fallback_providers: list[str] = Field(
-        default_factory=list,
-        description="Fallback LLM providers, tried in order when the primary fails.",
-    )
-    groq_model: str = Field(
-        default="qwen/qwen3.8-27b",
-        description="Groq model name.",
-    )
-    ollama_model: str = Field(
-        default="qwen3:4b",
-        description="Ollama model name.",
-    )
     llm_daily_budget_usd: float = Field(
         default=10.0,
         description="Daily LLM spending budget in USD.",

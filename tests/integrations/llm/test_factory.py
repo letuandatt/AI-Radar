@@ -33,7 +33,8 @@ def test_factory_creates_groq_first_chain_with_configured_models(
 
 
 @patch("app.integrations.llm.ollama_provider.create_ollama_chat_model")
-def test_factory_order_follows_primary_provider(mock_ollama_create):
+@patch("app.integrations.llm.groq_provider.create_groq_chat_model")
+def test_factory_order_follows_primary_provider(mock_groq_create, mock_ollama_create):
     chain = LLMProviderFactory.create(
         primary_provider="ollama",
         fallback_providers=["groq"],
@@ -136,3 +137,60 @@ def test_factory_attaches_rate_limiter_when_configured(mock_ollama_create):
 
     chain_disabled = LLMProviderFactory.create(primary_provider="ollama", rate_limit_rpm=0)
     assert chain_disabled._rate_limiter is None
+
+
+@pytest.mark.parametrize(
+    "options,field",
+    [
+        ({"primary_provider": "private-marker"}, "llm_primary_provider"),
+        ({"primary_provider": "Ollama"}, "llm_primary_provider"),
+        ({"primary_provider": ""}, "llm_primary_provider"),
+        ({"fallback_providers": ""}, "llm_fallback_providers"),
+        ({"fallback_providers": ["groq "]}, "llm_fallback_providers.0"),
+        ({"fallback_providers": ["ollama"]}, "llm_fallback_providers.0"),
+        ({"fallback_providers": ["groq", "groq"]}, "llm_fallback_providers.1"),
+        ({"fallback_providers": ["groq", "private-marker"]}, "llm_fallback_providers.1"),
+        ({"primary_provider": "groq", "groq_api_key": SecretStr(" ")}, "groq_api_key"),
+        ({"fallback_providers": ["groq"], "groq_api_key": SecretStr("")}, "groq_api_key"),
+        ({"fallback_providers": ["groq"], "groq_model": " "}, "groq_model"),
+        (
+            {"primary_provider": "groq", "fallback_providers": ["ollama"], "ollama_model": " "},
+            "ollama_model",
+        ),
+    ],
+)
+def test_invalid_chain_has_no_side_effects(options, field, tmp_path, caplog):
+    db_path = tmp_path / "unused.db"
+    with (
+        patch("app.integrations.llm.factory.CostTracker") as tracker,
+        patch("app.integrations.llm.factory.LLMLogger") as logger,
+        patch("app.integrations.llm.factory.GroqProvider") as groq,
+        patch("app.integrations.llm.factory.OllamaProvider") as ollama,
+        pytest.raises(ValueError) as exc,
+    ):
+        LLMProviderFactory.create(
+            db_path=db_path, **{"groq_api_key": SecretStr("private-marker"), **options}
+        )
+    assert field in str(exc.value)
+    assert "private-marker" not in str(exc.value) + caplog.text
+    assert "input_value" not in str(exc.value)
+    for constructor in (tracker, logger, groq, ollama):
+        constructor.assert_not_called()
+    assert not db_path.exists()
+
+
+@pytest.mark.parametrize("primary", ["ollama", "groq"])
+def test_single_provider_ignores_unused_config(primary):
+    with (
+        patch("app.integrations.llm.ollama_provider.create_ollama_chat_model") as local,
+        patch("app.integrations.llm.groq_provider.create_groq_chat_model") as remote,
+    ):
+        chain = LLMProviderFactory.create(
+            primary_provider=primary,
+            groq_model="ollama" if primary == "groq" else " ",
+            groq_api_key=SecretStr("test-key" if primary == "groq" else " "),
+            ollama_model="groq" if primary == "ollama" else " ",
+        )
+    assert chain.get_provider_name() == primary
+    assert local.call_count == int(primary == "ollama")
+    assert remote.call_count == int(primary == "groq")

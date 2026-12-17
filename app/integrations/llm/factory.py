@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
+from app.config.settings import LLMConfig, LLMProviderName
 from app.core.cost_tracker import CostTracker
 from app.core.logger import get_logger
 from app.core.rate_limiter import TokenBucket
@@ -31,8 +32,8 @@ class LLMProviderFactory:
 
     @staticmethod
     def create(
-        primary_provider: str = "ollama",
-        fallback_providers: list[str] | None = None,
+        primary_provider: LLMProviderName = "ollama",
+        fallback_providers: list[LLMProviderName] | None = None,
         db_path: Path | None = None,
         daily_budget_usd: float = 10.0,
         alert_percent: float = 0.8,
@@ -48,8 +49,8 @@ class LLMProviderFactory:
         Create an LLM provider chain.
 
         Args:
-            primary_provider: Primary provider name (ollama, groq, openrouter, gemini).
-            fallback_providers: List of fallback provider names.
+            primary_provider: Primary provider name (ollama or groq).
+            fallback_providers: At most one distinct fallback provider.
             db_path: Path to SQLite database for LLM logging.
             daily_budget_usd: Daily budget in USD.
             alert_percent: Alert threshold percentage.
@@ -65,6 +66,14 @@ class LLMProviderFactory:
         Returns:
             LLMProviderChain configured with requested providers.
         """
+        config = LLMConfig(
+            llm_primary_provider=primary_provider,
+            llm_fallback_providers=[] if fallback_providers is None else fallback_providers,
+            ollama_model=ollama_model,
+            groq_model=groq_model,
+            groq_api_key=groq_api_key,
+        )
+
         cost_tracker = CostTracker(
             daily_budget_usd=daily_budget_usd,
             alert_percent=alert_percent,
@@ -84,35 +93,26 @@ class LLMProviderFactory:
                 capacity=max(1.0, rate_per_second),
             )
 
-        provider_order = [primary_provider]
-        if fallback_providers:
-            provider_order.extend(fallback_providers)
-
         providers: list[LLMProvider] = []
 
-        for provider_name in provider_order:
+        for provider_name in config.provider_order:
             if provider_name == "ollama":
                 providers.append(
                     OllamaProvider(
-                        model_name=ollama_model,
-                        cost_tracker=cost_tracker,
-                        logger=llm_logger,
-                    )
-                )
-            elif provider_name == "groq":
-                providers.append(
-                    GroqProvider(
-                        model_name=groq_model,
-                        api_key=groq_api_key,
+                        model_name=config.ollama_model,
                         cost_tracker=cost_tracker,
                         logger=llm_logger,
                     )
                 )
             else:
-                logger.warning("Unknown provider: %s, skipping", provider_name)
-
-        if not providers:
-            raise ValueError("No valid providers configured")
+                providers.append(
+                    GroqProvider(
+                        model_name=config.groq_model,
+                        api_key=config.groq_api_key,
+                        cost_tracker=cost_tracker,
+                        logger=llm_logger,
+                    )
+                )
 
         logger.info(
             "LLMProviderFactory: Created chain with %d providers: %s",
