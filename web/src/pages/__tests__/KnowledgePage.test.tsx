@@ -1,3 +1,5 @@
+import { useChatStore } from '../../store/chatStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import {
   afterAll,
   afterEach,
@@ -103,6 +105,8 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  useChatStore.getState().reset();
+  useSettingsStore.getState().setChatStreaming(true);
   vi.stubGlobal('scrollTo', vi.fn());
 
   server.use(
@@ -508,4 +512,43 @@ it('round-trips repeated filters and preserves exact end-of-day precision', () =
   expect(() => dateBound('2026-02-30')).toThrow();
   expect(validate({ ...state, q: 'x'.repeat(1001) })).toBeTruthy();
   expect(schemas.filter.fields).toHaveLength(4);
+});
+it('asks from a row without navigating, then sends the next turn without a pin', async () => {
+  const requests: unknown[] = [];
+  server.use(http.post('*/api/v1/chat/query', async ({ request }) => {
+    requests.push(await request.json());
+    return HttpResponse.text('event: done\ndata: ' + JSON.stringify({
+      answer: 'Answered ' + requests.length, conversation_id: 'test-id', grounded: true, confidence: .8,
+    }));
+  }));
+  open();
+  await userEvent.click(await screen.findByRole('button', { name: 'Ask AI' }));
+  expect(screen.getByLabelText('Current URL')).toHaveTextContent(/^\/knowledge$/);
+  const dialog = within(screen.getByRole('dialog', { name: 'AI-Radar Chat' }));
+  expect(dialog.getByText(item.title)).toBeVisible();
+  await userEvent.click(dialog.getByText('Summarize this story'));
+  expect(await dialog.findByText('Answered 1')).toBeVisible();
+  await userEvent.click(dialog.getByLabelText('Clear context'));
+  await userEvent.type(dialog.getByRole('textbox'), 'What else?{Enter}');
+  expect(await dialog.findByText('Answered 2')).toBeVisible();
+  expect(requests).toMatchObject([
+    { context_knowledge_id: item.id },
+    { context_knowledge_id: null, conversation_id: 'test-id' },
+  ]);
+});
+
+it.each([true, false])('unpins deleted stories and keeps the chat open (streaming=%s)', async streaming => {
+  useSettingsStore.getState().setChatStreaming(streaming);
+  server.use(http.post('*/api/v1/chat/query', () => streaming
+    ? HttpResponse.text('event: error\ndata: {"code":"not_found"}\n\n')
+    : HttpResponse.json({}, { status: 404 })));
+  open('/knowledge/one');
+  await userEvent.click(await screen.findByRole('button', { name: 'Ask AI about this' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'AI-Radar Chat' }));
+  expect(dialog.getByText(item.title)).toBeVisible();
+  expect(useChatStore.getState().contextKnowledgeId).toBe(item.id);
+  await userEvent.click(dialog.getByText('Summarize this story'));
+  expect(await dialog.findByText('That story is no longer available.')).toBeVisible();
+  expect(dialog.queryByLabelText('Clear context')).toBeNull();
+  expect(dialog.getByRole('textbox')).toBeEnabled();
 });

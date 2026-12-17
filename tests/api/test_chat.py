@@ -23,6 +23,11 @@ from app.services.qa import (
     QueryAnalysisOutput,
 )
 from app.services.repository.bootstrap import create_chat_service, create_qa_service
+from app.services.retrieval.retrieval_models import (
+    RetrievalResponse,
+    RetrievalResult,
+    RetrievalServiceUnavailableError,
+)
 from tests.api.test_routes import bound as bound
 from tests.api.test_routes import client
 from tests.fakes.llm import make_qa_provider
@@ -193,19 +198,38 @@ def test_auth_origin_and_size_boundaries(bound, runtime):
     qa.ask.assert_not_called()
 
 
-def test_http_to_pinned_sqlite_evidence_through_both_service_factories(bound, tmp_path):
+@pytest.mark.parametrize("related_available", [True, False])
+def test_http_to_pinned_sqlite_evidence_through_both_service_factories(
+    bound, tmp_path, related_available
+):
     settings = SimpleNamespace(qa=QAConfig())
     initializer = SimpleNamespace(
         config=SimpleNamespace(sqlite_path=tmp_path / "private.db"),
         sqlite_store=bound.browse.access._store,
     )
     draft = AnswerDraft(
-        answer="The selected article contains the phrase **Text 0** [k1].",
+        answer="The selected article contains **Text 0** [k1]. See also Text 1 [K2].",
         confidence=0.93,
-        citation_ids=["K1"],
+        citation_ids=["K1", "K2"],
     )
     provider = make_qa_provider("selected article", draft)
-    bound.retrieval.get_related_items.return_value.results = []
+    hits = RetrievalResponse(
+        query="selected article",
+        results=[
+            RetrievalResult(
+                knowledge_id="1",
+                title="Title 1",
+                relevance_score=1.0,
+                source_url="https://example.org",
+                content_snippet="Text 1",
+            )
+        ],
+    )
+    if related_available:
+        bound.retrieval.get_related_items.return_value = hits
+    else:
+        bound.retrieval.get_related_items.side_effect = RetrievalServiceUnavailableError("offline")
+        bound.retrieval.search.return_value = hits
     qa = create_qa_service(initializer, bound.retrieval, provider, settings)
     chat = create_chat_service(initializer, qa, settings)
     assert provider.calls == []
@@ -214,6 +238,14 @@ def test_http_to_pinned_sqlite_evidence_through_both_service_factories(bound, tm
     assert provider.schemas == [QueryAnalysisOutput, AnswerDraft]
     assert meta[0] == "meta" and tokens and done[0] == "done"
     assert done[1]["grounded"] and "[K1]" in done[1]["answer"]
-    (source,) = done[1]["citations"]
+    source, second = done[1]["citations"]
+    assert (second["knowledge_id"], second["label"], second["title"]) == ("1", "K2", "Title 1")
     assert (source["knowledge_id"], source["label"], source["title"]) == ("0", "K1", "Title 0")
     assert "prompt" not in done[1] and "context_hash" not in done[1]
+
+    assert initializer.sqlite_store.delete_by_id("0")
+    for headers in ({}, STREAM):
+        response = api.post(PATH, json=BODY, headers=headers)
+        assert response.status_code == 404
+        assert response.headers["content-type"].startswith("application/json")
+    assert provider.schemas == [QueryAnalysisOutput, AnswerDraft]

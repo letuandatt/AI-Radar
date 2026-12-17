@@ -40,7 +40,7 @@ describe('Generated client boundary', () => {
     const { result } = renderHook(() => useGetStatistics(), { wrapper });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.total_items).toBe(0);
+    expect(result.current.data).toMatchObject({ total_items: 1, by_source: { rss: 1 } });
 
     client.clear();
   });
