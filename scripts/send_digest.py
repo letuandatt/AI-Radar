@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
 
     logger.info("Bootstrapping digest runtime (repository + shared llm_chain)")
     initializer = initialize_knowledge_repository(settings)
-    llm_chain = create_llm_chain(settings)
+    llm_chain = create_llm_chain(settings, initializer=initializer)
 
     # P1.9: one metrics line per run
     run = RunMetrics.start("digest")

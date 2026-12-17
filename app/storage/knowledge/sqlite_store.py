@@ -9,7 +9,7 @@ import json
 import sqlite3
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -22,9 +22,24 @@ from app.models.metadata import ExtractionResult
 from app.storage.knowledge.base import SQLiteConnectionManager
 from app.storage.knowledge.indexes import MetadataIndexManager
 from app.storage.knowledge.knowledge_store import SaveResult
-from app.storage.knowledge.schema import ALL_DDL_STATEMENTS, IDX_CONTENT_ANALYSES_IDENTITY_DDL
+from app.storage.knowledge.schema import (
+    ALL_DDL_STATEMENTS,
+    IDX_CONTENT_ANALYSES_IDENTITY_DDL,
+    migrate_llm_logs,
+)
 
 logger = get_logger(__name__)
+
+
+def _usage_utc(value: str) -> str | None:
+    """Normalize ISO offsets without SQLite julianday's millisecond rounding."""
+    try:
+        when = datetime.fromisoformat(value)
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return when.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 _SELECT_COLUMNS = """
@@ -95,6 +110,50 @@ class SQLiteKnowledgeStore:
         """Return the ConnectionManager instance."""
         return self._conn_manager
 
+    def llm_usage_summary(self, since: datetime) -> dict[str, Any]:
+        """Aggregate one UTC window across providers without reading private content."""
+        if since.utcoffset() is None:
+            raise ValueError("Expected a timezone-aware start")
+        start = since.astimezone(timezone.utc)
+        with self._op_lock:
+            conn = self._conn_manager.get_connection()
+            end = datetime.now(timezone.utc)
+            # Bound the index scan first. A local ISO date can differ from UTC by one day.
+            conn.create_function("llm_utc", 1, _usage_utc, deterministic=True)
+            row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT COALESCE(NULLIF(request_id, ''), log_id)),
+                       COUNT(*),
+                       COUNT(*) FILTER (WHERE tokens_estimated = 1 OR cost_usd IS NULL),
+                       COALESCE(SUM(tokens_in), 0), COALESCE(SUM(tokens_out), 0),
+                       COALESCE(SUM(cost_usd), 0.0),
+                       COUNT(*) FILTER (WHERE status = 'error'),
+                       COUNT(*) FILTER (WHERE provider = 'ollama'),
+                       COUNT(*) FILTER (WHERE provider = 'groq')
+                  FROM llm_logs
+                 WHERE provider IN ('ollama', 'groq')
+                   AND created_at >= ? AND created_at < ?
+                   AND llm_utc(created_at) BETWEEN ? AND ?
+                """,
+                (
+                    (start.date() - timedelta(days=1)).isoformat(),
+                    (end.date() + timedelta(days=2)).isoformat(),
+                    start.isoformat(timespec="microseconds"),
+                    end.isoformat(timespec="microseconds"),
+                ),
+            ).fetchone()
+        counts = {"ollama": row[7], "groq": row[8]}
+        return {
+            "requests": row[0],
+            "attempts": row[1],
+            "estimated_attempts": row[2],
+            "tokens_in": row[3],
+            "tokens_out": row[4],
+            "cost_usd": row[5],
+            "errors": row[6],
+            "by_provider": {name: n for name, n in counts.items() if n},
+        }
+
     def close(self) -> None:
         """Close the underlying database connection."""
         with self._op_lock:
@@ -112,6 +171,7 @@ class SQLiteKnowledgeStore:
                 conn.execute("BEGIN IMMEDIATE")
                 for ddl in ALL_DDL_STATEMENTS:
                     conn.execute(ddl)
+                migrate_llm_logs(conn)
 
                 columns = {row[1] for row in conn.execute("PRAGMA table_info(knowledge_objects)")}
                 if "github_stars" not in columns:

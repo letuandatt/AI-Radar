@@ -75,7 +75,8 @@ class TestUpdateKnowledgeEntrypoint:
             initializer.sqlite_store = MagicMock()
             return initializer
 
-        def _fake_chain(settings):
+        def _fake_chain(settings, *, initializer):
+            assert initializer.sqlite_store is not None
             bootstrapped.append("llm_chain")
             chain = MagicMock()
             chain.cost_tracker = None
@@ -203,7 +204,8 @@ class TestSendDigestEntrypoint:
 
         bootstrapped: list[str] = []
 
-        def _fake_chain(settings):
+        def _fake_chain(settings, *, initializer):
+            assert initializer.sqlite_store is not None
             bootstrapped.append("llm_chain")
             chain = MagicMock()
             chain.cost_tracker = None

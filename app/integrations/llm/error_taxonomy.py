@@ -23,20 +23,24 @@ def classify_llm_error(exc: BaseException) -> BaseException:
     if isinstance(exc, (TransientLLMError, PermanentLLMError)):
         return exc
 
+    # SDK messages can echo credentials. Only safe diagnostics may reach
+    # the caller, retry logs and provider request logs.
     status_code = _extract_status_code(exc)
     if status_code is not None:
         if status_code in _TRANSIENT_STATUS_CODES or status_code >= 500:
-            return TransientLLMError(str(exc), retry_after=_extract_retry_after(exc))
-        return PermanentLLMError(str(exc))
+            return TransientLLMError(
+                f"LLM HTTP {status_code}", retry_after=_extract_retry_after(exc)
+            )
+        return PermanentLLMError(f"LLM HTTP {status_code}")
 
     name = type(exc).__name__.lower()
     message = str(exc).lower()
     if any(h in name or h in message for h in _TIMEOUT_HINTS) or any(
         h in name or h in message for h in _CONNECTION_HINTS
     ):
-        return TransientLLMError(str(exc))
+        return TransientLLMError("LLM connection failure or timeout")
 
-    return PermanentLLMError(str(exc))
+    return PermanentLLMError("LLM request failed")
 
 
 def _extract_status_code(exc: BaseException) -> int | None:

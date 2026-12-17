@@ -41,7 +41,9 @@ def test_loaded_configuration_can_be_used_by_application_component(monkeypatch):
     assert settings.groq_api_key.get_secret_value() == "**********"
 
 
-def test_configuration_missing_required_value_is_rejected(monkeypatch):
+def test_groq_primary_requires_key(monkeypatch):
+    monkeypatch.setenv("LLM_PRIMARY_PROVIDER", "groq")
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDERS", "[]")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("COHERE_API_KEY", "test-cohere-key")
     monkeypatch.setenv("QDRANT_URL", "https://qdrant.example.com")
@@ -51,7 +53,7 @@ def test_configuration_missing_required_value_is_rejected(monkeypatch):
     monkeypatch.setenv("ZALO_ACCESS_TOKEN", "test-zalo-access-token")
     monkeypatch.setenv("ZALO_WEBHOOK_SECRET", "test-zalo-webhook-secret")
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="groq_api_key"):
         Settings(_env_file=None)
 
 
@@ -184,3 +186,67 @@ def test_llm_settings_read_from_env(monkeypatch):
     assert settings.llm_rate_limit_rpm == 120.0
     assert settings.llm_rate_limit_wait_timeout == 10.0
     assert settings.llm_max_concurrent == 8
+
+
+@pytest.fixture
+def llm_env(monkeypatch):
+    for name in (
+        "GROQ_API_KEY",
+        "LLM_PRIMARY_PROVIDER",
+        "LLM_FALLBACK_PROVIDERS",
+        "GROQ_MODEL",
+        "OLLAMA_MODEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("COHERE_API_KEY", "private-marker")
+    monkeypatch.setenv("QDRANT_URL", "https://qdrant.example.com")
+    monkeypatch.setenv("QDRANT_API_KEY", "private-marker")
+
+
+@pytest.mark.parametrize("key", [None, "", "  "])
+@pytest.mark.parametrize("embedding", ["cohere", "ollama"])
+def test_ollama_only_needs_no_groq_configuration(llm_env, monkeypatch, key, embedding):
+    if key is not None:
+        monkeypatch.setenv("GROQ_API_KEY", key)
+    monkeypatch.setenv("GROQ_MODEL", " ")
+    monkeypatch.setenv("EMBEDDING_PROVIDER", embedding)
+    settings = Settings(_env_file=None)
+    assert settings.provider_order == ("ollama",)
+    assert settings.groq_api_key.get_secret_value() == (key or "")
+    assert settings.embedding_provider == embedding
+
+
+@pytest.mark.parametrize(
+    "primary,fallbacks,key,field",
+    [
+        ("", "[]", "private-marker", "llm_primary_provider"),
+        ("Groq", "[]", "private-marker", "llm_primary_provider"),
+        (" ollama", "[]", "private-marker", "llm_primary_provider"),
+        ("qwen3:4b", "[]", "private-marker", "llm_primary_provider"),
+        ("ollama", '[""]', "private-marker", "llm_fallback_providers.0"),
+        ("groq", '["groq"]', "private-marker", "llm_fallback_providers.0"),
+        ("ollama", '["groq","groq"]', "private-marker", "llm_fallback_providers.1"),
+        ("groq", '["ollama","private-marker"]', "private-marker", "llm_fallback_providers.1"),
+        ("ollama", '["groq"]', None, "groq_api_key"),
+        ("groq", "[]", "  ", "groq_api_key"),
+    ],
+)
+def test_invalid_llm_env_reports_field_without_values(
+    llm_env, monkeypatch, primary, fallbacks, key, field
+):
+    monkeypatch.setenv("LLM_PRIMARY_PROVIDER", primary)
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDERS", fallbacks)
+    if key is not None:
+        monkeypatch.setenv("GROQ_API_KEY", key)
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert field in str(exc.value)
+    assert "private-marker" not in str(exc.value)
+    assert "input_value" not in str(exc.value)
+
+
+def test_groq_only_ignores_unused_ollama_model(llm_env, monkeypatch):
+    monkeypatch.setenv("LLM_PRIMARY_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("OLLAMA_MODEL", " ")
+    assert Settings(_env_file=None).provider_order == ("groq",)

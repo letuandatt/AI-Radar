@@ -142,7 +142,8 @@ class CostTracker:
             self.tokens_today += tokens_in + tokens_out
             self.requests_today += 1
 
-            if self.current_cost >= self.daily_budget_usd:
+            # Match check_budget: a free request still fits at the exact limit.
+            if self.current_cost > self.daily_budget_usd:
                 logger.error(
                     "LLM budget exceeded: $%.4f / $%.4f (provider=%s, model=%s)",
                     self.current_cost,
@@ -157,7 +158,11 @@ class CostTracker:
 
             daily_alert_percent = self.daily_budget_usd * self.alert_percent
 
-            if not self.alert_sent and self.current_cost >= daily_alert_percent:
+            if (
+                self.daily_budget_usd > 0
+                and not self.alert_sent
+                and self.current_cost >= daily_alert_percent
+            ):
                 logger.warning(
                     "LLM budget alert: $%.4f / $%.4f (%.0f%%) (provider=%s, model=%s)",
                     self.current_cost,

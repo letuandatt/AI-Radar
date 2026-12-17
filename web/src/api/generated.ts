@@ -472,6 +472,59 @@ export interface FeedbackRequest {
   rating: FeedbackRequestRating;
 }
 
+export type LLMStatusBudget = {[key: string]: number};
+
+export type LLMStatusFallbackProvidersItem = typeof LLMStatusFallbackProvidersItem[keyof typeof LLMStatusFallbackProvidersItem];
+
+
+export const LLMStatusFallbackProvidersItem = {
+  ollama: 'ollama',
+  groq: 'groq',
+} as const;
+
+export type LLMStatusPrimaryProvider = typeof LLMStatusPrimaryProvider[keyof typeof LLMStatusPrimaryProvider];
+
+
+export const LLMStatusPrimaryProvider = {
+  ollama: 'ollama',
+  groq: 'groq',
+} as const;
+
+/**
+ * Live main-chain policy and process-local daily counters, without credentials.
+ */
+export interface LLMStatus {
+  budget: LLMStatusBudget;
+  fallback_providers: LLMStatusFallbackProvidersItem[];
+  /** Per analysis batch, not a global HTTP limit. */
+  max_concurrent: number;
+  /** Estimated input limit for gateway callers only. */
+  max_prompt_tokens: number;
+  models: Partial<Record<'ollama' | 'groq', string>>;
+  primary_provider: LLMStatusPrimaryProvider;
+  rate_limit_rpm: number;
+}
+
+/**
+ * Logical requests and individual attempts in a rolling UTC window.
+ */
+export interface LLMUsageSummary {
+  attempts: number;
+  by_provider: Partial<Record<'ollama' | 'groq', number>>;
+  /** Sum of available costs. Unmetered calls may be missing. */
+  cost_usd: number;
+  errors: number;
+  estimated_attempts: number;
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  period_days: number;
+  requests: number;
+  tokens_in: number;
+  tokens_out: number;
+}
+
 /**
  * A public article URL and an optional reader-supplied title.
  */
@@ -804,6 +857,14 @@ export type GetRelatedParams = {
  * @maximum 20
  */
 top_k?: number;
+};
+
+export type GetLlmUsageParams = {
+/**
+ * @minimum 1
+ * @maximum 30
+ */
+days?: number;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -2132,6 +2193,217 @@ export function useGetRelated<TData = Awaited<ReturnType<typeof getRelated>>, TE
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetRelatedQueryOptions(itemId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetLlmStatusUrl = () => {
+
+
+
+
+  return `/api/v1/llm/status`
+}
+
+/**
+ * Read the main chain's current budget and configured limits.
+ * @summary Status
+ */
+export const getLlmStatus = async ( options?: Parameters<typeof apiFetch>[1]): Promise<LLMStatus> => {
+
+  return apiFetch<LLMStatus>(getGetLlmStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLlmStatusQueryKey = () => {
+    return [
+    `/api/v1/llm/status`
+    ] as const;
+    }
+
+
+export const getGetLlmStatusQueryOptions = <TData = Awaited<ReturnType<typeof getLlmStatus>>, TError = ApiError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLlmStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLlmStatus>>> = ({ signal }) => getLlmStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLlmStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLlmStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getLlmStatus>>>
+export type GetLlmStatusQueryError = ApiError
+
+
+export function useGetLlmStatus<TData = Awaited<ReturnType<typeof getLlmStatus>>, TError = ApiError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLlmStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getLlmStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLlmStatus<TData = Awaited<ReturnType<typeof getLlmStatus>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLlmStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getLlmStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLlmStatus<TData = Awaited<ReturnType<typeof getLlmStatus>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Status
+ */
+
+export function useGetLlmStatus<TData = Awaited<ReturnType<typeof getLlmStatus>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLlmStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetLlmUsageUrl = (params?: GetLlmUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/llm/usage?${stringifiedParams}` : `/api/v1/llm/usage`
+}
+
+/**
+ * Read stored usage even when there is no active gateway.
+ * @summary Usage
+ */
+export const getLlmUsage = async (params?: GetLlmUsageParams, options?: Parameters<typeof apiFetch>[1]): Promise<LLMUsageSummary> => {
+
+  return apiFetch<LLMUsageSummary>(getGetLlmUsageUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLlmUsageQueryKey = (params?: GetLlmUsageParams,) => {
+    return [
+    `/api/v1/llm/usage`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetLlmUsageQueryOptions = <TData = Awaited<ReturnType<typeof getLlmUsage>>, TError = ApiError>(params?: GetLlmUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLlmUsageQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLlmUsage>>> = ({ signal }) => getLlmUsage(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLlmUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLlmUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getLlmUsage>>>
+export type GetLlmUsageQueryError = ApiError
+
+
+export function useGetLlmUsage<TData = Awaited<ReturnType<typeof getLlmUsage>>, TError = ApiError>(
+ params: undefined |  GetLlmUsageParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmUsage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLlmUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getLlmUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLlmUsage<TData = Awaited<ReturnType<typeof getLlmUsage>>, TError = ApiError>(
+ params?: GetLlmUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmUsage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLlmUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getLlmUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLlmUsage<TData = Awaited<ReturnType<typeof getLlmUsage>>, TError = ApiError>(
+ params?: GetLlmUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Usage
+ */
+
+export function useGetLlmUsage<TData = Awaited<ReturnType<typeof getLlmUsage>>, TError = ApiError>(
+ params?: GetLlmUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLlmUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLlmUsageQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

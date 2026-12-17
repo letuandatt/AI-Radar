@@ -1,9 +1,12 @@
 """Bridge initialized repository components to the HTTP adapter."""
 
+from collections.abc import Callable
+
 from app.api.config import WebConfig
 from app.api.factory import WebServices, create_app
 from app.api.server import WebServer
 from app.services.feedback.service import FeedbackService
+from app.services.llm_gateway import LLMGateway, LLMStatus
 from app.services.qa import ChatService, QAService
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_service import BrowseService
@@ -17,6 +20,8 @@ def start_web(
     config: WebConfig,
     *,
     llm_chain=None,
+    llm: LLMGateway | None = None,
+    llm_status: Callable[[], LLMStatus] | None = None,
     importance_config=None,
     qa: QAService | None = None,
     chat: ChatService | None = None,
@@ -63,6 +68,9 @@ def start_web(
         FeedbackService(access),
         qa=qa,
         chat=chat,
+        llm=llm,
+        llm_status=llm_status,
+        llm_usage=access.get_llm_usage if initializer.sqlite_store is not None else None,
     )
     return WebServer(
         create_app(bound, config=config, subscribers=subscribers, webhook_secret=secret), config

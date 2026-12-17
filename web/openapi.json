@@ -1011,6 +1011,148 @@
         "title": "IntelligenceSection",
         "type": "object"
       },
+      "LLMStatus": {
+        "description": "Live main-chain policy and process-local daily counters, without credentials.",
+        "properties": {
+          "budget": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Budget",
+            "type": "object"
+          },
+          "fallback_providers": {
+            "items": {
+              "enum": [
+                "ollama",
+                "groq"
+              ],
+              "type": "string"
+            },
+            "title": "Fallback Providers",
+            "type": "array"
+          },
+          "max_concurrent": {
+            "description": "Per analysis batch, not a global HTTP limit.",
+            "title": "Max Concurrent",
+            "type": "integer"
+          },
+          "max_prompt_tokens": {
+            "description": "Estimated input limit for gateway callers only.",
+            "title": "Max Prompt Tokens",
+            "type": "integer"
+          },
+          "models": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "ollama",
+                "groq"
+              ]
+            },
+            "title": "Models",
+            "type": "object"
+          },
+          "primary_provider": {
+            "enum": [
+              "ollama",
+              "groq"
+            ],
+            "title": "Primary Provider",
+            "type": "string"
+          },
+          "rate_limit_rpm": {
+            "title": "Rate Limit Rpm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "primary_provider",
+          "fallback_providers",
+          "models",
+          "budget",
+          "rate_limit_rpm",
+          "max_concurrent",
+          "max_prompt_tokens"
+        ],
+        "title": "LLMStatus",
+        "type": "object"
+      },
+      "LLMUsageSummary": {
+        "description": "Logical requests and individual attempts in a rolling UTC window.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "by_provider": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "ollama",
+                "groq"
+              ]
+            },
+            "title": "By Provider",
+            "type": "object"
+          },
+          "cost_usd": {
+            "description": "Sum of available costs. Unmetered calls may be missing.",
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "estimated_attempts": {
+            "title": "Estimated Attempts",
+            "type": "integer"
+          },
+          "period_days": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Period Days",
+            "type": "integer"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period_days",
+          "requests",
+          "attempts",
+          "estimated_attempts",
+          "tokens_in",
+          "tokens_out",
+          "cost_usd",
+          "errors",
+          "by_provider"
+        ],
+        "title": "LLMUsageSummary",
+        "type": "object"
+      },
       "ManualAddRequest": {
         "additionalProperties": false,
         "description": "A public article URL and an optional reader-supplied title.",
@@ -3132,6 +3274,158 @@
           }
         },
         "summary": "Related"
+      }
+    },
+    "/api/v1/llm/status": {
+      "get": {
+        "description": "Read the main chain's current budget and configured limits.",
+        "operationId": "getLlmStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LLMStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Status"
+      }
+    },
+    "/api/v1/llm/usage": {
+      "get": {
+        "description": "Read stored usage even when there is no active gateway.",
+        "operationId": "getLlmUsage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 30,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LLMUsageSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Usage"
       }
     },
     "/api/v1/ready": {

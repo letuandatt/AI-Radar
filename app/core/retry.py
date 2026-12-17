@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from app.core.exceptions import TransientLLMError
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
@@ -34,12 +35,14 @@ def retry_on_transient_error(
                     return func(*args, **kwargs)
                 except exceptions as e:
                     last_exception = e
+                    # Preclassified LLM errors may still carry an upstream prompt or key.
+                    detail = "TransientLLMError" if isinstance(e, TransientLLMError) else str(e)
                     if attempt == max_retries:
                         logger.error(
                             "Retry exhausted for %s after %d attempts: %s",
                             func.__name__,
                             max_retries,
-                            str(e),
+                            detail,
                         )
                         raise
 
@@ -55,7 +58,7 @@ def retry_on_transient_error(
                         attempt,
                         max_retries,
                         func.__name__,
-                        str(e),
+                        detail,
                         delay,
                     )
                     time.sleep(delay)

@@ -26,6 +26,8 @@ import type {
   ChatResponse,
   DigestView,
   FeedbackRequest,
+  LLMStatus,
+  LLMUsageSummary,
   ManualAddRequest,
   ManualAddResult,
   RepositoryStatistics,
@@ -68,6 +70,16 @@ export const getGetFeedbackResponseMock = (overrideResponse: Partial<Extract<Use
 export const getSetFeedbackResponseMock = (overrideResponse: Partial<Extract<UserFeedback, object>> = {}): UserFeedback => ({adjusted_score: faker.helpers.arrayElement([faker.number.float({min: 0, max: 1, fractionDigits: 2}),null,]), base_score: faker.helpers.arrayElement([faker.number.float({min: 0, max: 1, fractionDigits: 2}),null,]), knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), rating: faker.helpers.arrayElement([faker.helpers.arrayElement(['useful','not_useful'] as const),null,]), updated_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
 
 export const getGetRelatedResponseMock = (overrideResponse: Partial<Extract<RetrievalResponse, object>> = {}): RetrievalResponse => ({filters_applied: faker.helpers.arrayElement([null,]), method: faker.string.alpha({length: {min: 10, max: 20}}), query: faker.string.alpha({length: {min: 10, max: 20}}), results: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({content_snippet: faker.string.alpha({length: {min: 10, max: 20}}), entities: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), relevance_score: faker.number.float({fractionDigits: 2}), retrieval_method: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}}), source_url: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), title: faker.string.alpha({length: {min: 10, max: 20}}), topics: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined])})), undefined]), retrieval_time_ms: faker.number.float({fractionDigits: 2}), total_matches: faker.number.int(), ...overrideResponse})
+
+export const getGetLlmStatusResponseMock = (overrideResponse: Partial<Extract<LLMStatus, object>> = {}): LLMStatus => ({budget: {
+        [faker.string.alphanumeric(5)]: faker.helpers.arrayElement([faker.number.float({fractionDigits: 2}),faker.number.int(),])
+      }, fallback_providers: faker.helpers.arrayElements(['ollama','groq'] as const), max_concurrent: faker.number.int(), max_prompt_tokens: faker.number.int(), models: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, primary_provider: faker.helpers.arrayElement(['ollama','groq'] as const), rate_limit_rpm: faker.number.float({fractionDigits: 2}), ...overrideResponse})
+
+export const getGetLlmUsageResponseMock = (overrideResponse: Partial<Extract<LLMUsageSummary, object>> = {}): LLMUsageSummary => ({attempts: faker.number.int(), by_provider: {
+        [faker.string.alphanumeric(5)]: faker.number.int()
+      }, cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), estimated_attempts: faker.number.int(), period_days: faker.number.int({min: 1, max: 30}), requests: faker.number.int(), tokens_in: faker.number.int(), tokens_out: faker.number.int(), ...overrideResponse})
 
 export const getGetReadinessResponseMock = (overrideResponse: Partial<Extract<Status, object>> = {}): Status => ({status: faker.helpers.arrayElement(['ok','ready'] as const), ...overrideResponse})
 
@@ -240,6 +252,30 @@ export const getGetRelatedMockHandler = (overrideResponse?: RetrievalResponse | 
   }, options)
 }
 
+export const getGetLlmStatusMockHandler = (overrideResponse?: LLMStatus | ((info: Parameters<HttpResponseResolver>[0]) => Promise<LLMStatus> | LLMStatus), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/llm/status', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetLlmStatusResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetLlmUsageMockHandler = (overrideResponse?: LLMUsageSummary | ((info: Parameters<HttpResponseResolver>[0]) => Promise<LLMUsageSummary> | LLMUsageSummary), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/llm/usage', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetLlmUsageResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getGetReadinessMockHandler = (overrideResponse?: Status | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Status> | Status), options?: RequestHandlerOptions) => {
   return http.get('*/api/v1/ready', async (info: Parameters<HttpResponseResolver>[0]) => {
 
@@ -313,6 +349,8 @@ export const getAIRadarMock = () => [
   getGetFeedbackMockHandler(),
   getSetFeedbackMockHandler(),
   getGetRelatedMockHandler(),
+  getGetLlmStatusMockHandler(),
+  getGetLlmUsageMockHandler(),
   getGetReadinessMockHandler(),
   getSearchKnowledgeMockHandler(),
   getGetUISchemaMockHandler(),
