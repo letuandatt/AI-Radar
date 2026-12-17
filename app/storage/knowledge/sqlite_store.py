@@ -309,6 +309,18 @@ class SQLiteKnowledgeStore:
 
             return [self._row_to_knowledge_object(row) for row in rows]
 
+    def has_live_items(self) -> bool:
+        """Stop at the first visible record, without hydrating or counting the collection."""
+        self._check_circuit()
+        with self._op_lock:
+            conn = self._conn_manager.get_connection()
+            return (
+                conn.execute(
+                    "SELECT 1 FROM knowledge_objects WHERE deleted_at IS NULL LIMIT 1"
+                ).fetchone()
+                is not None
+            )
+
     def count(self) -> int:
         """Return the total number of non-deleted KnowledgeObjects."""
         self._check_circuit()

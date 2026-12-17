@@ -30,10 +30,12 @@ from ..services.repository import (
 )
 from ..services.repository.bootstrap import (
     create_analysis_service,
+    create_chat_service,
     create_digest_service,
     create_importance_service,
     create_intelligence_service,
     create_llm_chain,
+    create_qa_service,
     create_trend_service,
 )
 from ..storage.base import get_storage, initialize_storage, shutdown_storage
@@ -344,6 +346,29 @@ def _shutdown_digest(service) -> None:
     logger.debug("Digest service shutdown (no-op)")
 
 
+def _init_qa():
+    """Use the shared application chain, independently of the manual-add provider."""
+    assert _registry is not None
+    return create_qa_service(
+        _registry.get_component("repository"),
+        _registry.get_component("retrieval"),
+        _registry.get_component("llm_chain"),
+        get_settings(),
+    )
+
+
+def _init_chat():
+    assert _registry is not None
+    return create_chat_service(
+        _registry.get_component("repository"), _registry.get_component("qa"), get_settings()
+    )
+
+
+def _shutdown_qa(service) -> None:
+    """QA and chat own no resources outside the shared repository and chain."""
+    logger.debug("QA component shutdown (no-op)")
+
+
 def _init_web():
     """Start the optional web adapter after all of its dependencies."""
     from app.api.bootstrap import start_web
@@ -364,6 +389,8 @@ def _init_web():
         _registry.get_component("retrieval"),
         config,
         llm_chain=manual_chain,
+        qa=_registry.get_component("qa"),
+        chat=_registry.get_component("chat"),
         importance_config=settings.importance,
     )
 
@@ -413,6 +440,8 @@ def start_application(lifecycle: ApplicationLifecycle) -> None:
         _registry.register("importance", _init_importance, _shutdown_importance, priority=43)
         _registry.register("intelligence", _init_intelligence, _shutdown_intelligence, priority=44)
         _registry.register("digest", _init_digest, _shutdown_digest, priority=45)
+        _registry.register("qa", _init_qa, _shutdown_qa, priority=46)
+        _registry.register("chat", _init_chat, _shutdown_qa, priority=47)
         _registry.register("web", _init_web, _shutdown_web, priority=70)
 
         # Start all components

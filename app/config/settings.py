@@ -6,6 +6,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.config.importance import ImportanceConfig
+from app.config.qa import QAConfig
 
 
 class Settings(BaseSettings):
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
     )
 
     importance: ImportanceConfig = Field(default_factory=ImportanceConfig)
+    qa: QAConfig = Field(default_factory=QAConfig)
 
     groq_api_key: SecretStr
     cohere_api_key: str

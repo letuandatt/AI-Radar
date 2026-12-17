@@ -1,8 +1,7 @@
-"""Real Integration Test - Sprint 08 Workflow.
+"""Real integrations for source management and local QA.
 
-This test executes the FULL workflow of Sprint 08 against REAL external sources
-(NO MOCKS). It validates that the entire source management pipeline works
-end-to-end in a production-like environment.
+The Sprint 08 source workflow uses real external sources. The separate QA test
+uses local Ollama, SQLite and BM25 with an empty vector search stub.
 
 **Workflow Tested:**
 1. Pre-flight Validation: Check real RSS, GitHub, HuggingFace sources
@@ -21,8 +20,11 @@ end-to-end in a production-like environment.
 """
 
 import json
+from contextlib import closing
 from pathlib import Path
+from unittest.mock import Mock
 
+import httpx
 import pytest
 
 from app.models.source import GitHubRepository, HFSource, HFSourceType, RSSSource
@@ -66,19 +68,9 @@ STATUS_FILE = DATA_DIR / "source_status.json"
 
 
 @pytest.fixture(autouse=True)
-def cleanup_data_dir():
-    """Clean up data/ directory before and after each test."""
-    # Setup: ensure clean state
-    if DATA_DIR.exists():
-        # Keep other files (like history.json), only remove source_status.json
-        if STATUS_FILE.exists():
-            STATUS_FILE.unlink()
-
-    yield
-
-    # Teardown: clean up created files
-    if STATUS_FILE.exists():
-        STATUS_FILE.unlink()
+def isolated_workflow_directory(tmp_path, monkeypatch):
+    """Keep workflow state in a fresh directory, including when QA is skipped."""
+    monkeypatch.chdir(tmp_path)
 
 
 @pytest.fixture
@@ -510,6 +502,109 @@ class TestStage5_EndToEnd:
 # Execution
 # ==============================================================================
 
+
+@pytest.mark.integration
+def test_qa_with_local_ollama(tmp_path):
+    """Use a real local chain and SQLite/BM25 seed without a separate embedding server."""
+    from app.config.settings import Settings
+    from app.integrations.ollama.ollama_client import OLLAMA_BASE_URL
+    from app.prompts.loader import PromptLoader
+    from app.services.qa import (
+        AnswerValidator,
+        ContextAssembler,
+        ContextSelector,
+        ContextValidator,
+        QueryAnalyzer,
+        RankingService,
+        SemanticSearcher,
+    )
+    from app.services.qa.answer_generator import AnswerGenerator
+    from app.services.qa.formatter import AnswerFormatter
+    from app.services.qa.qa_prompt import QAPromptFactory
+    from app.services.qa.rag_executor import RAGExecutor
+    from app.services.repository.access_service import RepositoryAccessService
+    from app.services.repository.bootstrap import create_llm_chain
+    from app.services.repository.browse_service import BrowseService
+    from app.services.retrieval.fusion_retriever import FusionRetriever
+    from app.services.retrieval.retrieval_service import RetrievalService
+    from app.services.retrieval.vector_search import VectorSearchService
+    from app.storage.knowledge.browse_store import SQLiteBrowseStore
+    from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
+    from app.storage.search.bm25_index import BM25Document, BM25Index
+    from tests.fakes.analysis import make_analysis, make_knowledge
+
+    settings = Settings(
+        groq_api_key="",
+        cohere_api_key="",
+        qdrant_url="http://localhost:6333",
+        qdrant_api_key="",
+        llm_primary_provider="ollama",
+        llm_fallback_providers=[],
+    )
+    try:
+        response = httpx.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=2, trust_env=False)
+        response.raise_for_status()
+    except httpx.HTTPError:
+        pytest.skip("Local Ollama server is unavailable")
+    if settings.ollama_model not in {model["name"] for model in response.json()["models"]}:
+        pytest.skip("Configured local Ollama model is not installed")
+
+    chain = create_llm_chain(settings)
+    config = settings.qa
+    loader = PromptLoader()
+    question = "What is the launch code for Project Lumen?"
+    item = make_knowledge(make_analysis(1)).model_copy(
+        update={
+            "title": "Project Lumen launch code",
+            "content_text": f"{question} The official launch code for Project Lumen is ORBIT-7319.",
+            "source_url": "https://example.org/lumen",
+        }
+    )
+
+    db = tmp_path / "knowledge.db"
+    with closing(SQLiteKnowledgeStore(db)) as store:
+        store.save_objects([item])
+        access = RepositoryAccessService(store)
+        index = BM25Index()
+        index.build(
+            [BM25Document(id=item.id, text=item.content_text, content_hash=item.content_hash)]
+        )
+        vector = Mock(spec=VectorSearchService)
+        vector.search.return_value = []
+        retrieval = RetrievalService(vector, FusionRetriever(vector, index), index, store)
+        searcher = SemanticSearcher(
+            retrieval,
+            BrowseService(access, SQLiteBrowseStore(db)),
+            access,
+            config,
+            RankingService(config),
+        )
+        executor = RAGExecutor(
+            QueryAnalyzer(chain, loader, config),
+            searcher,
+            ContextSelector(config),
+            ContextAssembler(access, config),
+            ContextValidator(config),
+            QAPromptFactory(loader, config),
+            AnswerGenerator(chain, config),
+            AnswerValidator(config),
+            config,
+        )
+        result = executor.execute(question, top_k=1)
+        assert result.answered
+        (source,) = result.pack.blocks
+        assert source.knowledge_id == item.id
+        assert result.draft.citation_ids == [source.label]
+        assert "ORBIT-7319" in result.draft.answer
+        assert "[K1]" in result.draft.answer.upper()
+
+        formatted = AnswerFormatter(config).format(result)
+        assert formatted.status == "answered"
+        assert "ORBIT-7319" in formatted.answer and "[K1]" in formatted.answer
+        (citation,) = formatted.citations
+        assert citation.label == "K1" and citation.knowledge_id == item.id
+        assert citation.source_url == item.source_url
+
+
 if __name__ == "__main__":
-    # Allow running directly with: python -m tests.integration.test_real_workflow_s08
     pytest.main([__file__, "-v", "-s", "-m", "integration"])

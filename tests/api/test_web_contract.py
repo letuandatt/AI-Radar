@@ -34,3 +34,16 @@ def test_committed_schema_matches_app():
     expected = create_app(config=WebConfig(_env_file=None)).openapi()
     actual = json.loads((Path(__file__).resolve().parents[2] / "web/openapi.json").read_text())
     assert actual == expected
+
+
+def test_chat_schema_exposes_json_and_event_stream_without_runtime_dependencies():
+    schema = create_app(config=WebConfig(_env_file=None)).openapi()
+    assert schema["info"]["version"] == "0.6.0"
+    post = schema["paths"]["/api/v1/chat/query"]["post"]
+    assert post["operationId"] == "chatQuery"
+    body = post["requestBody"]["content"]["application/json"]
+    assert body["schema"]["$ref"] == "#/components/schemas/ChatQueryRequest"
+    success = post["responses"]["200"]["content"]
+    assert success["application/json"]["schema"]["$ref"] == "#/components/schemas/ChatResponse"
+    assert "text/event-stream" in success
+    assert {"400", "404", "415", "422", "503"} <= post["responses"].keys()

@@ -93,6 +93,8 @@ class RetrievalResult(BaseModel):
     entities: list[str] = Field(default_factory=list)
     relevance_score: float = 0.0
     retrieval_method: str = RetrievalMethod.HYBRID.value
+    # Internal deduplication key, excluded from the public response schema.
+    content_hash: str | None = Field(default=None, exclude=True)
 
 
 class RetrievalResponse(BaseModel):

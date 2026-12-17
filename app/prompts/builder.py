@@ -7,6 +7,7 @@ from typing import Any
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
+_VARIABLE = re.compile(r"\{([a-zA-Z0-9_]+)}")
 
 
 class PromptBuildError(Exception):
@@ -60,16 +61,11 @@ class PromptBuilder:
         Render the final prompt.
         Uses simple {variable} replacement.
         """
-        # Find all {key} in template
-        required_keys = set(re.findall(r"\{([a-zA-Z0-9_]+)}", self._template))
-
-        missing = required_keys - set(self._variables.keys())
+        required_keys = set(_VARIABLE.findall(self._template))
+        missing = required_keys - self._variables.keys()
         if missing:
             raise PromptBuildError(f"Missing variables for prompt build: {missing}")
 
-        result = self._template
-        for key, value in self._variables.items():
-            # Replace {key} with string value
-            result = result.replace(f"{{{key}}}", str(value))
-
-        return result
+        # Substitute only slots from the original template. Values can contain
+        # literal placeholders that must never expand into other request data.
+        return _VARIABLE.sub(lambda match: str(self._variables[match[1]]), self._template)
