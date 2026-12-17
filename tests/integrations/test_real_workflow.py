@@ -519,6 +519,7 @@ def test_qa_with_local_ollama(tmp_path):
         SemanticSearcher,
     )
     from app.services.qa.answer_generator import AnswerGenerator
+    from app.services.qa.formatter import AnswerFormatter
     from app.services.qa.qa_prompt import QAPromptFactory
     from app.services.qa.rag_executor import RAGExecutor
     from app.services.repository.access_service import RepositoryAccessService
@@ -596,6 +597,13 @@ def test_qa_with_local_ollama(tmp_path):
         assert result.draft.citation_ids == [source.label]
         assert "ORBIT-7319" in result.draft.answer
         assert "[K1]" in result.draft.answer.upper()
+
+        formatted = AnswerFormatter(config).format(result)
+        assert formatted.status == "answered"
+        assert "ORBIT-7319" in formatted.answer and "[K1]" in formatted.answer
+        (citation,) = formatted.citations
+        assert citation.label == "K1" and citation.knowledge_id == item.id
+        assert citation.source_url == item.source_url
 
 
 if __name__ == "__main__":
