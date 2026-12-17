@@ -65,3 +65,15 @@ def test_rendered_snapshot(name):
 
 def test_every_production_prompt_has_a_snapshot():
     assert set(PromptLoader().list_prompts()) == set(PROMPTS)
+
+
+def test_semantic_answer_discovery_uses_portable_names(tmp_path):
+    loader = PromptLoader()
+    assert "qa/semantic_answer" in loader.list_prompts()
+    template = loader.load("qa/semantic_answer")
+    target = tmp_path / "qa" / "semantic_answer.md"
+    target.parent.mkdir()
+    target.write_text(template, encoding="utf-8", newline="\r\n")
+    copied = PromptLoader(tmp_path)
+    assert copied.list_prompts() == ["qa/semantic_answer"]
+    assert copied.load("qa/semantic_answer") == copied.load("qa.semantic_answer") == template
