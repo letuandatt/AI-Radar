@@ -33,7 +33,7 @@ def status(request: Request) -> LLMStatus:
 @router.get("/usage", operation_id="getLlmUsage", response_model=LLMUsageSummary)
 def usage(
     request: Request,
-    days: Annotated[int, BeforeValidator(_integer_days), Query(ge=1, le=30)] = 1,
+    days: Annotated[int, Query(ge=1, le=30), BeforeValidator(_integer_days)] = 1,
 ) -> LLMUsageSummary:
     """Read stored usage even when there is no active gateway."""
     read = services(request).llm_usage

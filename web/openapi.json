@@ -3356,8 +3356,8 @@
             "required": false,
             "schema": {
               "default": 1,
-              "ge": 1,
-              "le": 30,
+              "maximum": 30,
+              "minimum": 1,
               "title": "Days",
               "type": "integer"
             }

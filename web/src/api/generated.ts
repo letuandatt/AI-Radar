@@ -860,6 +860,10 @@ top_k?: number;
 };
 
 export type GetLlmUsageParams = {
+/**
+ * @minimum 1
+ * @maximum 30
+ */
 days?: number;
 };
 

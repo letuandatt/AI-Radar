@@ -143,3 +143,15 @@ def test_budget_alert_at_80_percent_once_per_day(caplog, monkeypatch):
 
     tracker.track("groq", "test-model", 100, 50, 8.0)
     assert alert_count() == 2
+
+
+def test_snapshot_resets_live_status_before_the_next_provider_call(monkeypatch):
+    tracker = CostTracker(daily_request_limit=1)
+    tracker.track("groq", "test", 9, 4, 0.25)
+    assert not tracker.check_budget(0).allowed
+    tomorrow = date.today() + timedelta(days=1)
+    monkeypatch.setattr(
+        "app.core.cost_tracker.date", type("NextDay", (), {"today": lambda: tomorrow})
+    )
+    assert tracker.snapshot() == {"requests_today": 0, "tokens_today": 0, "current_cost": 0.0}
+    assert tracker.check_budget(0).allowed

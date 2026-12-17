@@ -178,3 +178,51 @@ def test_cleanup_respects_retention_boundary(tmp_path, monkeypatch, retention_da
         ]
 
     assert logger.cleanup_old_logs() == 0
+
+
+def test_store_and_logger_migrate_twice_preserving_history_and_discard_new_payloads(tmp_path):
+    from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
+
+    path = tmp_path / "existing.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.execute("""
+            CREATE TABLE llm_logs (
+                log_id TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL,
+                prompt TEXT, response TEXT, tokens_in INTEGER, tokens_out INTEGER,
+                latency_ms REAL, cost_usd REAL, status TEXT NOT NULL, error_type TEXT,
+                error_message TEXT, prompt_name TEXT, prompt_version TEXT,
+                created_at TIMESTAMP NOT NULL
+            )
+        """)
+        conn.execute("""
+            INSERT INTO llm_logs (log_id, provider, model, status, prompt, created_at)
+            VALUES ('legacy', 'ollama', 'test', 'success', 'untouched', '2026-01-01')
+        """)
+    for _ in range(2):
+        SQLiteKnowledgeStore(path).close()
+        sink = LLMLogger(path)
+    assert sink.log(
+        "groq",
+        "test",
+        "private-prompt",
+        "private-output",
+        5,
+        6,
+        1.5,
+        0.25,
+        "error",
+        "private-code",
+        "private-error",
+        "private-template",
+        "private-version",
+    )
+    with sqlite3.connect(path) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(llm_logs)")}
+        assert {"request_id", "attempt_no", "request_type", "tokens_estimated"} <= columns
+        indexes = {row[1] for row in conn.execute("PRAGMA index_list(llm_logs)")}
+        assert "idx_llm_logs_provider_created" in indexes
+        legacy = conn.execute("SELECT prompt, request_id FROM llm_logs WHERE log_id='legacy'")
+        assert legacy.fetchone() == ("untouched", None)
+        row = conn.execute("SELECT * FROM llm_logs WHERE provider='groq'").fetchone()
+        assert "private-" not in repr(row)
+        assert "ProviderError" in row
