@@ -1,11 +1,13 @@
-"""QA contracts shared across analysis, retrieval and context construction."""
+"""QA contracts shared across retrieval, answer generation and delivery."""
 
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, Protocol, Self
+from typing import Annotated, Any, Literal, Protocol, Self
+from urllib.parse import urlsplit
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -223,3 +225,96 @@ class RAGResult:
     @property
     def answered(self) -> bool:
         return not self.draft.insufficient_context and bool(self.draft.answer)
+
+
+def is_valid_citation_url(value: str) -> bool:
+    """Reject unsafe citation links before URL parsing can strip whitespace."""
+    if (
+        not value
+        or "\\" in value
+        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in value)
+    ):
+        return False
+    try:
+        parsed = urlsplit(value)
+        # urlsplit defers invalid and out-of-range port errors until attribute access.
+        _ = parsed.port
+        return (
+            parsed.scheme in {"http", "https"}
+            and bool(parsed.hostname)
+            and parsed.username is None
+            and parsed.password is None
+        )
+    except ValueError:
+        return False
+
+
+def _citation_url(value: str) -> str:
+    if not is_valid_citation_url(value):
+        raise ValueError("Expected an absolute HTTP(S) URL without credentials")
+    return value
+
+
+CitationURL = Annotated[str, AfterValidator(_citation_url)]
+
+
+class AnswerCitation(BaseModel):
+    """Source metadata for one declared label, without the retrieved excerpt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str
+    knowledge_id: str
+    title: str
+    source_url: CitationURL
+    source_type: str
+    source_name: str
+    published_at: AwareDatetime | None = None
+    relevance_score: Unit = 0.0
+
+
+class QAAnswer(BaseModel):
+    """Formatted answer for QA consumers, independent of the chat transport."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    question: str
+    status: Literal["answered", "insufficient_context"]
+    answer: str
+    citations: list[AnswerCitation] = Field(default_factory=list)
+    confidence: Unit
+    context_items: int = Field(ge=0)
+    retrieval_time_ms: float = Field(ge=0)
+    answer_time_ms: float = Field(ge=0)
+
+
+class ChatCitation(BaseModel):
+    """A source link for the web chat citation panel."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    knowledge_id: str
+    title: str
+    url: CitationURL
+    relevance_score: Unit
+    label: str | None = None
+
+
+class ChatResponse(BaseModel):
+    """Final chat payload shared by JSON responses and SSE done events."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str
+    answer: str
+    citations: list[ChatCitation] = Field(default_factory=list)
+    grounded: bool
+    confidence: Unit
+
+
+@dataclass(frozen=True)
+class ChatStreamEvent:
+    """One event before SSE framing."""
+
+    event: Literal["meta", "token", "done", "error"]
+    data: dict[str, Any]

@@ -3,6 +3,7 @@ import { Link, Route, Routes } from 'react-router-dom';
 
 import { AppLayout } from './components/layout/AppLayout';
 import { Message } from './components/shared/Reading';
+import { useSettingsStore } from './store/settingsStore';
 import { useTheme } from './theme';
 import { KnowledgePage } from './pages/KnowledgePage';
 import { KnowledgeDetailPage } from './pages/KnowledgeDetailPage';
@@ -35,6 +36,7 @@ export class ErrorBoundary extends Component<
 
 function SettingsPage() {
   const { theme, toggle } = useTheme();
+  const { chatStreaming, setChatStreaming } = useSettingsStore();
 
   return (
     <section className="reading-page">
@@ -64,6 +66,14 @@ function SettingsPage() {
         <button className="pill-button" onClick={toggle}>
           Switch to {theme === 'dark' ? 'light' : 'dark'}
         </button>
+      </div>
+      <div className="preference-card chat-setting">
+        <div>
+          <h2 id="chat-streaming-label">Chat streaming</h2>
+          <p>Show answers in small parts after sources are checked. Turn this off to see the full answer at once.</p>
+        </div>
+        <button type="button" role="switch" aria-checked={chatStreaming} aria-labelledby="chat-streaming-label"
+          onClick={() => setChatStreaming(!chatStreaming)}><span /></button>
       </div>
     </section>
   );

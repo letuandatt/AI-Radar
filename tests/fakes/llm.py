@@ -12,7 +12,10 @@ Usage:
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.services.qa.models import AnswerDraft
 
 
 class FakeLLMProvider:
@@ -81,3 +84,13 @@ class FakeLLMProvider:
     def _run_hook(self) -> None:
         if self._call_hook is not None:
             self._call_hook()
+
+
+def make_qa_provider(
+    normalized_query: str, outcome: "AnswerDraft | BaseException"
+) -> FakeLLMProvider:
+    """Script one shared chain turn, with analysis followed by an answer or error."""
+    from app.services.qa.models import QueryAnalysisOutput
+
+    analysis = QueryAnalysisOutput(normalized_query=normalized_query, confidence=0.9)
+    return FakeLLMProvider(script=[analysis, outcome])

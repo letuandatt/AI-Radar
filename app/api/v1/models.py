@@ -57,3 +57,13 @@ class UISchema(BaseModel):
 
     version: Literal[1] = 1
     fields: list[SchemaField]
+
+
+class ChatQueryRequest(BaseModel):
+    """One question with optional browser correlation and a pinned knowledge item."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    query: str = Field(min_length=1, max_length=1000)
+    conversation_id: str | None = Field(default=None, max_length=64)
+    context_knowledge_id: str | None = Field(default=None, max_length=64)

@@ -818,3 +818,18 @@ em {
     scroll-behavior: auto !important;
   }
 }
+.ask-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 24px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.ask-ai:hover, .ask-ai:focus-visible { background: var(--cover); color: var(--lime); }
+.edition-note .ask-ai { display: flex; margin-top: 14px; }

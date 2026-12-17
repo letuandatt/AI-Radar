@@ -1,3 +1,4 @@
+import { AskAIButton } from '../chat/AskAIButton';
 import { Link } from 'react-router-dom';
 import { GitBranch, Rss, Boxes, Newspaper } from 'lucide-react';
 
@@ -130,6 +131,7 @@ export function KnowledgeResults({
             {ranked && (
               <p className="search-snippet">{item.snippet}</p>
             )}
+            <AskAIButton story={item} />
           </div>
         </article>
       ))}

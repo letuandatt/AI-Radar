@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.config import WebConfig
 from app.api.security import SecurityBoundary
+from app.api.v1.chat import router as chat_router
 from app.api.v1.feedback import router as feedback_router
 from app.api.v1.models import ApiError
 from app.api.v1.routes import router
@@ -19,6 +20,7 @@ from app.services.app_service import ApplicationService
 from app.services.email.subscriber_service import SubscriberService
 from app.services.feedback.service import FeedbackService
 from app.services.knowledge.manual_add_service import ManualAddService
+from app.services.qa import ChatService, QAError, QAService
 from app.services.repository.browse_service import BrowseService
 from app.services.repository.query_models import InvalidQueryError, RepositoryError
 from app.services.retrieval.retrieval_models import RetrievalError
@@ -34,6 +36,8 @@ class WebServices:
     retrieval: RetrievalService | None = None
     manual_add: ManualAddService | None = None
     feedback: FeedbackService | None = None
+    qa: QAService | None = None
+    chat: ChatService | None = None
 
 
 def create_app(
@@ -47,7 +51,7 @@ def create_app(
     config = config or WebConfig()
     app = FastAPI(
         title="AI-Radar",
-        version="0.5.0",
+        version="0.6.0",
         debug=False,
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/v1/docs" if config.docs_enabled else None,
@@ -62,6 +66,12 @@ def create_app(
     app.include_router(
         feedback_router,
         responses={code: {"model": ApiError} for code in (401, 403, 404, 413, 415, 422, 500, 503)},
+    )
+    app.include_router(
+        chat_router,
+        responses={
+            code: {"model": ApiError} for code in (400, 401, 403, 404, 413, 415, 422, 500, 503)
+        },
     )
     if subscribers is not None:
         from app.api.routes.email_webhook import create_router
@@ -80,7 +90,7 @@ def create_app(
             400
             if isinstance(error, InvalidQueryError)
             else 503
-            if isinstance(error, (RepositoryError, RetrievalError, sqlite3.Error))
+            if isinstance(error, (QAError, RepositoryError, RetrievalError, sqlite3.Error))
             else 500
         )
         return JSONResponse(

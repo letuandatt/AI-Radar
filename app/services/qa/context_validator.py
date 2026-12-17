@@ -1,38 +1,15 @@
 """Check evidence structure before prompt construction without exposing source data."""
 
 from typing import Literal
-from urllib.parse import urlsplit
 
 from app.config.qa import QAConfig
-from app.services.qa.models import ContextPack, ContextValidationError
+from app.services.qa.models import ContextPack, ContextValidationError, is_valid_citation_url
 
 ContextValidationCode = Literal["budget", "labels", "identity", "content", "url", "score"]
 
 
 def _invalid(code: ContextValidationCode) -> ContextValidationError:
     return ContextValidationError(f"Context invalid: {code}")
-
-
-def _valid_url(value: str) -> bool:
-    """Reject unsafe citation links before URL parsing can strip whitespace."""
-    if (
-        not value
-        or "\\" in value
-        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in value)
-    ):
-        return False
-    try:
-        parsed = urlsplit(value)
-        # urlsplit defers invalid and out-of-range port errors until attribute access.
-        _ = parsed.port
-        return (
-            parsed.scheme in {"http", "https"}
-            and bool(parsed.hostname)
-            and parsed.username is None
-            and parsed.password is None
-        )
-    except ValueError:
-        return False
 
 
 class ContextValidator:
@@ -61,7 +38,7 @@ class ContextValidator:
         if any(not block.text.strip() or block.chars != len(block.text) for block in blocks):
             raise _invalid("content")
 
-        if any(not _valid_url(block.source_url) for block in blocks):
+        if any(not is_valid_citation_url(block.source_url) for block in blocks):
             raise _invalid("url")
 
         if any(

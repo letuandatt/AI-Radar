@@ -1,9 +1,12 @@
 """Integration tests for Application Lifecycle with ComponentRegistry."""
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.config.importance import ImportanceConfig
+from app.config.qa import QAConfig
 from app.core.application import (
     get_component,
     shutdown_application,
@@ -32,6 +35,8 @@ def isolate_external_components(monkeypatch):
     ):
         monkeypatch.setattr(application, f"_init_{name}", MagicMock())
         monkeypatch.setattr(application, f"_shutdown_{name}", MagicMock())
+    settings = SimpleNamespace(qa=QAConfig(), importance=ImportanceConfig())
+    monkeypatch.setattr(application, "get_settings", lambda: settings)
     monkeypatch.setattr(application, "_registry", None)
     yield
     if application._registry is not None:
@@ -252,3 +257,42 @@ def test_get_component_returns_real_instances(
 
     # Cleanup
     shutdown_application(lifecycle)
+
+
+def test_registry_wires_shared_qa_and_chat_before_web(monkeypatch, tmp_path):
+    from app.api.config import WebConfig
+    from app.core import application
+    from app.services.qa import ChatService, QAService
+
+    for name in ("logging", "scheduler", "storage"):
+        monkeypatch.setattr(application, f"_init_{name}", MagicMock())
+        monkeypatch.setattr(application, f"_shutdown_{name}", MagicMock())
+    application._init_repository.return_value.config.sqlite_path = tmp_path / "knowledge.db"
+    lifecycle = ApplicationLifecycle()
+    with (
+        patch("app.api.config.WebConfig", return_value=WebConfig(_env_file=None, enabled=True)),
+        patch("app.services.repository.bootstrap.create_manual_llm_chain") as manual,
+        patch("app.api.bootstrap.WebServer") as server,
+    ):
+        start_application(lifecycle)
+        entries = application._registry._entries
+        assert [entries[name].priority for name in ("digest", "qa", "chat", "web")] == [
+            45,
+            46,
+            47,
+            70,
+        ]
+        bound = server.call_args.args[0].state.services
+        qa, chat = get_component("qa"), get_component("chat")
+        assert isinstance(qa, QAService) and bound.qa is qa
+        assert isinstance(chat, ChatService) and bound.chat is chat
+        assert chat._qa is qa
+        chain = get_component("llm_chain")
+        assert qa._executor._analyzer._provider is chain
+        assert qa._executor._answer_model._provider is chain
+        assert qa._executor._searcher._retrieval is get_component("retrieval")
+        assert bound.manual_add._extractor._llm_provider is manual.return_value
+        chain.structured_chat.assert_not_called()
+        manual.return_value.structured_chat.assert_not_called()
+        assert not (tmp_path / "knowledge.db").exists()
+        shutdown_application(lifecycle)

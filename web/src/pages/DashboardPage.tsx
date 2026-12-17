@@ -1,3 +1,4 @@
+import { AskAIButton } from '../components/chat/AskAIButton';
 /** Landing page: stories ordered by when they were added to the collection. */
 
 import { useState } from 'react';
@@ -82,6 +83,7 @@ export function DashboardPage() {
               Read the daily digest
               <ArrowUpRight size={17} />
             </Link>
+            <AskAIButton />
           </div>
         </div>
       </section>

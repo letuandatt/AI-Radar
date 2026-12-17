@@ -1,3 +1,5 @@
+import { ChatWidget } from '../../components/chat/ChatWidget';
+import { useChatStore } from '../../store/chatStore';
 import {
   afterAll,
   afterEach,
@@ -56,6 +58,7 @@ function open() {
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <DashboardPage />
+        <ChatWidget />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -335,4 +338,13 @@ it('polls statistics after sixty seconds while mounted', async () => {
       expect(calls).toBeGreaterThan(initial),
     );
   });
+});
+it('opens general chat from the dashboard without a previous article pin', async () => {
+  useChatStore.getState().openWithContext('previous', 'Previous article');
+  useChatStore.getState().close();
+  open();
+  await userEvent.click(screen.getByRole('button', { name: 'Ask AI' }));
+  expect(screen.getByRole('dialog', { name: 'AI-Radar Chat' })).toBeVisible();
+  expect(useChatStore.getState().contextKnowledgeId).toBeNull();
+  expect(screen.queryByText('Previous article')).toBeNull();
 });

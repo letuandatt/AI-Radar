@@ -3,6 +3,7 @@ import { Moon, Radio, SlidersHorizontal, Sun } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { useTheme } from '../../theme';
+import { ChatWidget } from '../chat/ChatWidget';
 
 export function Header() {
   const { theme, toggle } = useTheme();
@@ -81,6 +82,7 @@ export function AppLayout() {
           <span>Made for the curious.</span>
         </footer>
       </div>
+      <ChatWidget />
     </>
   );
 }

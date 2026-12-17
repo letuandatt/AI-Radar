@@ -65,6 +65,10 @@ class RepositoryAccessService:
     # Knowledge Reads and Search
     # ------------------------------------------------------------------
 
+    def has_live_items(self) -> bool:
+        """Whether any knowledge can be retrieved for a chat turn."""
+        return self._store.has_live_items()
+
     def get_knowledge_item(self, item_id: str) -> KnowledgeDetailResponse | None:
         """Get a single knowledge item by ID.
 
