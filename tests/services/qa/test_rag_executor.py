@@ -193,3 +193,19 @@ def test_answer_validation_failure_propagates():
 def test_draft_schema_bounds(values):
     with pytest.raises(ValidationError):
         AnswerDraft.model_validate({"confidence": 0.5, **values})
+
+
+def test_ollama_schema_requires_every_answer_field_even_with_local_defaults():
+    schema = AnswerDraft.model_json_schema()
+    assert (
+        set(schema["required"])
+        == set(schema["properties"])
+        == {
+            "answer",
+            "citation_ids",
+            "confidence",
+            "insufficient_context",
+        }
+    )
+    refusal = AnswerDraft(confidence=0.0, insufficient_context=True)
+    assert refusal.answer == "" and refusal.citation_ids == []

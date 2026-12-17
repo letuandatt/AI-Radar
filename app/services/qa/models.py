@@ -181,7 +181,16 @@ class ContextPack:
 class AnswerDraft(BaseModel):
     """Structured model output before grounding and citation checks."""
 
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+    # Keep Python defaults for local refusals, but require complete structured
+    # generation. Otherwise Ollama can return just {"confidence": 1.0}.
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        allow_inf_nan=False,
+        json_schema_extra={
+            "required": ["answer", "citation_ids", "confidence", "insufficient_context"]
+        },
+    )
 
     answer: str = Field(default="", max_length=4000)
     citation_ids: list[str] = Field(default_factory=list, max_length=8)
