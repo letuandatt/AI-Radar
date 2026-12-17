@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Literal, Protocol, Self
+from typing import Annotated, Any, Literal, Protocol, Self
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -310,3 +310,11 @@ class ChatResponse(BaseModel):
     citations: list[ChatCitation] = Field(default_factory=list)
     grounded: bool
     confidence: Unit
+
+
+@dataclass(frozen=True)
+class ChatStreamEvent:
+    """One event before SSE framing."""
+
+    event: Literal["meta", "token", "done", "error"]
+    data: dict[str, Any]
