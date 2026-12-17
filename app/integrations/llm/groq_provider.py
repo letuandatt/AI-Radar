@@ -10,9 +10,8 @@ from app.core.cost_tracker import CostTracker
 from app.core.exceptions import TransientLLMError
 from app.core.retry import retry_on_transient_error
 from app.integrations.groq.groq_client import GROQ_MAX_TOKENS, create_groq_chat_model
-from app.integrations.llm.error_taxonomy import classify_llm_error
+from app.integrations.llm.attempt import invoke_sdk, measure_attempt
 from app.integrations.llm.logger import LLMLogger
-from app.integrations.llm.usage import estimate_tokens, read_usage
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -72,63 +71,21 @@ class GroqProvider:
         if not self._circuit_breaker.allow_request():
             raise CircuitBreakerOpenError(f"Groq circuit breaker is open for {self._model_name}")
 
-        try:
-            start_time = time.time()
-            try:
-                response = self._llm.invoke(prompt)
-            except CircuitBreakerOpenError:
-                raise
-            except Exception as e:
-                raise classify_llm_error(e) from None
-            latency_ms = (time.time() - start_time) * 1000
-
-            response_text = self._content_to_str(response.content)
-            tokens_in, tokens_out = read_usage(response)
-            tokens_estimated = False
-            if tokens_in == 0 and tokens_out == 0:
-                tokens_in, tokens_out = estimate_tokens(prompt, response_text)
-                tokens_estimated = True
-            cost = self._calculate_cost(tokens_in, tokens_out)
-
-            if self._cost_tracker:
-                self._cost_tracker.track("groq", self._model_name, tokens_in, tokens_out, cost)
-
-            if self._logger:
-                self._logger.log(
-                    provider="groq",
-                    model=self._model_name,
-                    prompt=prompt,
-                    response=response_text,
-                    tokens_in=tokens_in,
-                    tokens_out=tokens_out,
-                    latency_ms=latency_ms,
-                    cost_usd=cost,
-                    status="success",
-                    request_type="chat",
-                    tokens_estimated=tokens_estimated,
-                )
-
-            self._circuit_breaker.record_success()
-            return response_text
-
-        except Exception as e:
-            self._circuit_breaker.record_failure()
-            if self._logger:
-                self._logger.log(
-                    provider="groq",
-                    model=self._model_name,
-                    prompt=prompt,
-                    response=None,
-                    tokens_in=0,
-                    tokens_out=0,
-                    latency_ms=0.0,
-                    cost_usd=0.0,
-                    status="error",
-                    error_type=type(e).__name__,
-                    error_message=str(e),
-                    request_type="chat",
-                )
-            raise
+        with measure_attempt(
+            "groq",
+            self._model_name,
+            "chat",
+            prompt,
+            self._cost_tracker,
+            self._logger,
+            self._circuit_breaker,
+            self._calculate_cost,
+            time.monotonic(),
+        ) as attempt:
+            response = invoke_sdk(self._llm.invoke, prompt)
+            attempt.raw = response
+            attempt.text = self._content_to_str(response.content)
+            return attempt.text
 
     @retry_on_transient_error(
         max_retries=3,
@@ -140,76 +97,27 @@ class GroqProvider:
         if not self._circuit_breaker.allow_request():
             raise CircuitBreakerOpenError(f"Groq circuit breaker is open for {self._model_name}")
 
-        try:
-            start_time = time.time()
-            # include_raw=True keeps the AIMessage (and its usage_metadata)
-            # alongside the parsed schema object, enabling real token accounting.
-            structured_llm = self._llm.with_structured_output(schema, include_raw=True)
-            # include_raw=True guarantees a dict result, but LangChain's type
-            # stubs widen it to dict | BaseModel — narrow for mypy.
-            try:
-                raw_result = cast("dict[str, object]", structured_llm.invoke(prompt))
-            except CircuitBreakerOpenError:
-                raise
-            except Exception as e:
-                raise classify_llm_error(e) from None
-            latency_ms = (time.time() - start_time) * 1000
-
-            parsed = raw_result.get("parsed")
-            parsing_error = raw_result.get("parsing_error")
-            if parsing_error is not None:
-                raise cast(BaseException, parsing_error)
+        with measure_attempt(
+            "groq",
+            self._model_name,
+            "structured_chat",
+            prompt,
+            self._cost_tracker,
+            self._logger,
+            self._circuit_breaker,
+            self._calculate_cost,
+            time.monotonic(),
+        ) as attempt:
+            structured = self._llm.with_structured_output(schema, include_raw=True)
+            result = cast("dict[str, object]", invoke_sdk(structured.invoke, prompt))
+            attempt.raw = result.get("raw")
+            if result.get("parsing_error") is not None:
+                raise cast(BaseException, result["parsing_error"])
+            parsed = result.get("parsed")
             if not isinstance(parsed, schema):
                 raise ValueError("Structured output parsing failed")
-
-            response_text = parsed.model_dump_json()
-
-            tokens_in, tokens_out = read_usage(raw_result.get("raw"))
-            tokens_estimated = False
-            if tokens_in == 0 and tokens_out == 0:
-                tokens_in, tokens_out = estimate_tokens(prompt, response_text)
-                tokens_estimated = True
-            cost = self._calculate_cost(tokens_in, tokens_out)
-
-            if self._cost_tracker:
-                self._cost_tracker.track("groq", self._model_name, tokens_in, tokens_out, cost)
-
-            if self._logger:
-                self._logger.log(
-                    provider="groq",
-                    model=self._model_name,
-                    prompt=prompt,
-                    response=response_text,
-                    tokens_in=tokens_in,
-                    tokens_out=tokens_out,
-                    latency_ms=latency_ms,
-                    cost_usd=cost,
-                    status="success",
-                    request_type="structured_chat",
-                    tokens_estimated=tokens_estimated,
-                )
-
-            self._circuit_breaker.record_success()
+            attempt.text = parsed.model_dump_json()
             return parsed
-
-        except Exception as e:
-            self._circuit_breaker.record_failure()
-            if self._logger:
-                self._logger.log(
-                    provider="groq",
-                    model=self._model_name,
-                    prompt=prompt,
-                    response=None,
-                    tokens_in=0,
-                    tokens_out=0,
-                    latency_ms=0.0,
-                    cost_usd=0.0,
-                    status="error",
-                    error_type=type(e).__name__,
-                    error_message=str(e),
-                    request_type="structured_chat",
-                )
-            raise
 
     def get_model_name(self) -> str:
         return self._model_name

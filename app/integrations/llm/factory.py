@@ -26,7 +26,10 @@ class LLMProviderFactory:
     ) -> LLMProviderChain:
         """Create an API-only view while retaining shared budget and rate limits."""
         provider = GroqProvider(
-            model_name=model_name, api_key=api_key, cost_tracker=shared_chain.cost_tracker
+            model_name=model_name,
+            api_key=api_key,
+            cost_tracker=shared_chain.cost_tracker,
+            logger=shared_chain.usage_logger,
         )
         return shared_chain.with_provider(provider)
 
@@ -125,4 +128,5 @@ class LLMProviderFactory:
             rate_limiter=rate_limiter,
             rate_limit_wait_timeout=rate_limit_wait_timeout,
             cost_tracker=cost_tracker,
+            usage_logger=llm_logger,
         )

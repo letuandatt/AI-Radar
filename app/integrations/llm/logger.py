@@ -2,12 +2,34 @@
 
 import sqlite3
 import uuid
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.core.logger import get_logger
+from app.storage.knowledge.schema import (
+    CREATE_LLM_LOGS_TABLE,
+    IDX_LLM_LOGS_CREATED_AT_DDL,
+    IDX_LLM_LOGS_PROVIDER_CREATED_DDL,
+    migrate_llm_logs,
+)
 
 logger = get_logger(__name__)
+
+SAFE_ERRORS = frozenset(
+    {
+        "ConnectionError",
+        "TimeoutError",
+        "TransientLLMError",
+        "PermanentLLMError",
+        "BudgetExceededError",
+        "CircuitBreakerOpenError",
+        "ValidationError",
+        "ValueError",
+        "SchemaError",
+        "ProviderError",
+    }
+)
 
 
 class LLMLogger:
@@ -22,65 +44,26 @@ class LLMLogger:
     def __init__(self, db_path: Path, retention_days: int = 30) -> None:
         self.db_path = db_path
         self.retention_days = retention_days
-        self._init_table()
-
-    def _init_table(self) -> None:
-        """Create llm_logs table if not exists, migrating older schemas."""
-        conn = sqlite3.connect(self.db_path)
         try:
-            conn.execute("""
-                         CREATE TABLE IF NOT EXISTS llm_logs
-                         (
-                             log_id TEXT PRIMARY KEY,
-                             provider TEXT NOT NULL,
-                             model TEXT NOT NULL,
-                             prompt TEXT,
-                             response TEXT,
-                             tokens_in INTEGER,
-                             tokens_out INTEGER,
-                             latency_ms REAL,
-                             cost_usd REAL,
-                             status TEXT NOT NULL,
-                             error_type TEXT,
-                             error_message TEXT,
-                             prompt_name TEXT,
-                             prompt_version TEXT,
-                             request_type TEXT,
-                             tokens_estimated INTEGER,
-                             created_at TIMESTAMP NOT NULL
-                         )
-                         """)
-            conn.execute("""
-                         CREATE INDEX IF NOT EXISTS idx_llm_logs_created_at
-                             ON llm_logs(created_at)
-                         """)
-            self._migrate_columns(conn)
-            conn.commit()
-        finally:
-            conn.close()
-
-    @staticmethod
-    def _migrate_columns(conn: sqlite3.Connection) -> None:
-        """Add columns introduced after the initial schema (no-op when present)."""
-        existing = {row[1] for row in conn.execute("PRAGMA table_info(llm_logs)")}
-        migrations = {
-            "request_type": "TEXT",
-            "tokens_estimated": "INTEGER",
-        }
-        for column, declaration in migrations.items():
-            if column not in existing:
-                conn.execute(f"ALTER TABLE llm_logs ADD COLUMN {column} {declaration}")
+            with closing(sqlite3.connect(db_path, timeout=0.2)) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute(CREATE_LLM_LOGS_TABLE)
+                conn.execute(IDX_LLM_LOGS_CREATED_AT_DDL)
+                conn.execute(IDX_LLM_LOGS_PROVIDER_CREATED_DDL)
+                migrate_llm_logs(conn)
+        except sqlite3.Error:
+            logger.warning("LLM usage storage initialization unavailable")
 
     def log(
         self,
         provider: str,
         model: str,
-        prompt: str,
+        prompt: str | None,
         response: str | None,
         tokens_in: int,
         tokens_out: int,
         latency_ms: float,
-        cost_usd: float,
+        cost_usd: float | None,
         status: str,
         error_type: str | None = None,
         error_message: str | None = None,
@@ -88,65 +71,52 @@ class LLMLogger:
         prompt_version: str | None = None,
         request_type: str = "chat",
         tokens_estimated: bool = False,
-    ) -> None:
-        """
-        Log an LLM call.
-
-        Args:
-            provider: Provider name.
-            model: Model name.
-            prompt: Input prompt.
-            response: Output response (None if error).
-            tokens_in: Input tokens.
-            tokens_out: Output tokens.
-            latency_ms: Latency in milliseconds.
-            cost_usd: Cost in USD.
-            status: "success" or "error".
-            error_type: Exception class name (if error).
-            error_message: Error message (if error).
-            prompt_name: Prompt template name (optional).
-            prompt_version: Prompt version (optional).
-            request_type: "chat" or "structured_chat" (for cost-per-workload queries).
-            tokens_estimated: True when token counts are length-based estimates,
-                not metered usage.
-        """
+        *,
+        request_id: str | None = None,
+        attempt_no: int = 1,
+    ) -> bool:
+        """Write only allowlisted telemetry. Legacy payload arguments are always discarded."""
+        if (
+            provider not in ("ollama", "groq")
+            or request_type not in ("chat", "structured_chat")
+            or status not in ("success", "error")
+        ):
+            return False
+        code = None
+        if status == "error":
+            code = error_type if error_type in SAFE_ERRORS else "ProviderError"
         log_id = str(uuid.uuid4())
-        created_at = datetime.now(timezone.utc).isoformat()
-
-        conn = sqlite3.connect(self.db_path)
         try:
-            conn.execute(
-                """
-                INSERT INTO llm_logs (log_id, provider, model, prompt, response,
-                                      tokens_in, tokens_out, latency_ms, cost_usd,
-                                      status, error_type, error_message,
-                                      prompt_name, prompt_version,
-                                      request_type, tokens_estimated, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    log_id,
-                    provider,
-                    model,
-                    prompt,
-                    response,
-                    tokens_in,
-                    tokens_out,
-                    latency_ms,
-                    cost_usd,
-                    status,
-                    error_type,
-                    error_message,
-                    prompt_name,
-                    prompt_version,
-                    request_type,
-                    int(tokens_estimated),
-                    created_at,
-                ),
-            )
-            conn.commit()
-        finally:
-            conn.close()
+            with closing(sqlite3.connect(self.db_path, timeout=0.2)) as conn, conn:
+                conn.execute(
+                    """
+                    INSERT INTO llm_logs (
+                        log_id, request_id, attempt_no, request_type, provider, model,
+                        tokens_in, tokens_out, tokens_estimated, latency_ms, cost_usd,
+                        status, error_type, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        log_id,
+                        request_id or log_id,
+                        attempt_no,
+                        request_type,
+                        provider,
+                        model,
+                        tokens_in,
+                        tokens_out,
+                        int(tokens_estimated),
+                        latency_ms,
+                        cost_usd,
+                        status,
+                        code,
+                        datetime.now(timezone.utc).isoformat(),
+                    ),
+                )
+        except sqlite3.Error:
+            logger.warning("LLM usage record unavailable")
+            return False
+        return True
 
     def cleanup_old_logs(self) -> int:
         """

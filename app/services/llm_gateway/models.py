@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
-from app.config.settings import DEFAULT_LLM_MAX_PROMPT_TOKENS
+from app.config.settings import DEFAULT_LLM_MAX_PROMPT_TOKENS, LLMProviderName
 
 RequestType = Literal["chat", "structured_chat"]
 
@@ -64,3 +64,29 @@ class LLMResponse(BaseModel):
     usage: LLMUsage
     latency_ms: float = Field(ge=0)
     created_at: AwareDatetime
+
+
+class LLMStatus(BaseModel):
+    """Live main-chain policy and process-local daily counters, without credentials."""
+
+    primary_provider: LLMProviderName
+    fallback_providers: list[LLMProviderName]
+    models: dict[LLMProviderName, str]
+    budget: dict[str, float | int]
+    rate_limit_rpm: float
+    max_concurrent: int = Field(description="Per analysis batch, not a global HTTP limit.")
+    max_prompt_tokens: int = Field(description="Estimated input limit for gateway callers only.")
+
+
+class LLMUsageSummary(BaseModel):
+    """Logical requests and individual attempts in a rolling UTC window."""
+
+    period_days: int = Field(ge=1, le=30)
+    requests: int
+    attempts: int
+    estimated_attempts: int
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float = Field(description="Sum of available costs. Unmetered calls may be missing.")
+    errors: int
+    by_provider: dict[LLMProviderName, int]

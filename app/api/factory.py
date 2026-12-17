@@ -2,7 +2,9 @@
 
 import logging
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -14,12 +16,14 @@ from app.api.config import WebConfig
 from app.api.security import SecurityBoundary
 from app.api.v1.chat import router as chat_router
 from app.api.v1.feedback import router as feedback_router
-from app.api.v1.models import ApiError
+from app.api.v1.llm import router as llm_router
+from app.api.v1.models import ApiError, LLMStatus
 from app.api.v1.routes import router
 from app.services.app_service import ApplicationService
 from app.services.email.subscriber_service import SubscriberService
 from app.services.feedback.service import FeedbackService
 from app.services.knowledge.manual_add_service import ManualAddService
+from app.services.llm_gateway import LLMGateway
 from app.services.qa import ChatService, QAError, QAService
 from app.services.repository.browse_service import BrowseService
 from app.services.repository.query_models import InvalidQueryError, RepositoryError
@@ -38,6 +42,9 @@ class WebServices:
     feedback: FeedbackService | None = None
     qa: QAService | None = None
     chat: ChatService | None = None
+    llm: LLMGateway | None = None
+    llm_status: Callable[[], LLMStatus] | None = None
+    llm_usage: Callable[[int], dict[str, Any]] | None = None
 
 
 def create_app(
@@ -72,6 +79,10 @@ def create_app(
         responses={
             code: {"model": ApiError} for code in (400, 401, 403, 404, 413, 415, 422, 500, 503)
         },
+    )
+    app.include_router(
+        llm_router,
+        responses={code: {"model": ApiError} for code in (401, 403, 422, 500, 503)},
     )
     if subscribers is not None:
         from app.api.routes.email_webhook import create_router

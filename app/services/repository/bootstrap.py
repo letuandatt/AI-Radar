@@ -149,7 +149,7 @@ def create_retrieval_service(initializer: "RepositoryInitializer"):
     )
 
 
-def create_llm_chain(settings: Settings):
+def create_llm_chain(settings: Settings, *, initializer: RepositoryInitializer | None = None):
     """Create the application-wide LLM provider chain from settings.
 
     ONE chain is shared by analysis and extraction so both workloads share
@@ -164,6 +164,8 @@ def create_llm_chain(settings: Settings):
     """
     from app.integrations.llm.factory import LLMProviderFactory
 
+    # A detached chain must never silently create a second knowledge database.
+    storage = {"db_path": initializer.config.sqlite_path} if initializer is not None else {}
     return LLMProviderFactory.create(
         primary_provider=settings.llm_primary_provider,
         fallback_providers=settings.llm_fallback_providers or None,
@@ -176,10 +178,11 @@ def create_llm_chain(settings: Settings):
         rate_limit_wait_timeout=settings.llm_rate_limit_wait_timeout,
         daily_token_limit=settings.llm_daily_token_limit,
         daily_request_limit=settings.llm_daily_request_limit,
+        **storage,
     )
 
 
-def create_manual_llm_chain(settings: Settings, *, shared_chain=None):
+def create_manual_llm_chain(settings: Settings, *, shared_chain=None, initializer=None):
     """Use Groq for manual adds without changing batch settings or falling back.
 
     In the main runtime, reuse the application's budget and rate limiter.
@@ -201,7 +204,7 @@ def create_manual_llm_chain(settings: Settings, *, shared_chain=None):
         manual_settings = settings.model_copy(
             update={"llm_primary_provider": "groq", "llm_fallback_providers": []}
         )
-        chain = create_llm_chain(manual_settings)
+        chain = create_llm_chain(manual_settings, initializer=initializer)
     logger.info("Manual add LLM: provider=groq model=%s fallback=disabled", settings.groq_model)
     return chain
 

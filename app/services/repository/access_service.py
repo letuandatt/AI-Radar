@@ -61,6 +61,13 @@ class RepositoryAccessService:
     def __init__(self, sqlite_store: SQLiteKnowledgeStore) -> None:
         self._store = sqlite_store
 
+    def get_llm_usage(self, days: int = 1) -> dict[str, Any]:
+        """Return the rolling UTC usage window independently of active LLM clients."""
+        if type(days) is not int or not 1 <= days <= 30:
+            raise ValueError("days must be an integer between 1 and 30")
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+        return {"period_days": days, **self._store.llm_usage_summary(since)}
+
     # ------------------------------------------------------------------
     # Knowledge Reads and Search
     # ------------------------------------------------------------------

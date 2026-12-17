@@ -48,13 +48,15 @@ def request_scope() -> Iterator[RequestUsage]:
         _current_usage.reset(token)
 
 
-def read_usage(raw_message: object) -> tuple[int, int]:
-    """Return (tokens_in, tokens_out) from a raw message's usage_metadata.
-
-    Returns (0, 0) when the message carries no usage information.
-    """
-    usage = getattr(raw_message, "usage_metadata", None) or {}
-    return int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
+@contextmanager
+def ensure_request_scope() -> Iterator[RequestUsage]:
+    """Legacy chain callers own a scope, gateway calls reuse their existing one."""
+    current = current_request_usage()
+    if current is not None:
+        yield current
+    else:
+        with request_scope() as usage:
+            yield usage
 
 
 def estimate_tokens(prompt: str, response_text: str) -> tuple[int, int]:
