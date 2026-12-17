@@ -82,7 +82,8 @@ The web interface currently includes:
 - **The feed:** a featured story, article cards, source-category filters, and pagination.
 - **Explore:** browse stored knowledge and open article details with source links.
 - **Daily digest:** browse saved editions; opening the page does not generate or send a digest.
-- **Your space:** switch between dark and light themes.
+- **Ask AI** opens a chat about your collection. From an article, select **Ask AI about this** to pin the article as source K1. Open a citation to read the source.
+- **Your space** lets you choose a theme and switch between streaming and complete chat responses.
 
 Run the interface locally using [Getting Started](#-getting-started).
 
@@ -142,13 +143,13 @@ The project documentation is organized into dedicated document sets.
 
 # ⚡ Getting Started
 
-These instructions target the v0.5.0 release and use **Windows PowerShell**.
+These instructions target AI-Radar 0.6.0 and use **Windows PowerShell**.
 Run Python commands from the repository root.
 
 ## 1. Clone the project
 
 ```powershell
-git clone --branch v0.5.0 https://github.com/letuandatt/AI-Radar.git
+git clone --branch main https://github.com/letuandatt/AI-Radar.git
 cd AI-Radar
 ```
 
@@ -174,10 +175,15 @@ npm run dev:mock
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173).
 
-This mode uses Mock Service Worker in the browser. The committed fixtures currently
-return **empty article and digest lists**. You can inspect navigation, themes,
-responsive layout, and empty states; the sample articles in the screenshots are
-not included in this command's fixtures.
+This mode uses Mock Service Worker in the browser. Open **Explore**, select
+**Ask AI** on the sample RAG article, then choose **Summarize this story**.
+The preview returns a scripted answer with a clickable citation. Digest history
+starts empty.
+
+**New Chat** clears the conversation and keeps the pinned article. Select
+**Clear context** to search the whole collection again. Chat history stays in
+the current browser tab and resets when the local date changes. See the
+[chat API documentation](docs/API.md) for the JSON and SSE formats.
 
 Stop the development server with `Ctrl+C` before switching to real data.
 
