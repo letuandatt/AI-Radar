@@ -1,9 +1,11 @@
 # Tài liệu API AI-Radar
 
 ## 1. Giới thiệu
-AI-Radar là một hệ thống Knowledge Intelligence được thiết kế để tự động thu thập, xử lý và truy xuất tri thức liên quan đến AI. Tài liệu này mô tả các interface mà AI-Radar cung cấp để tương tác với hệ thống, bao gồm Internal API và Webhook.
+AI-Radar là một hệ thống Knowledge Intelligence được thiết kế để tự động thu thập, xử lý và truy xuất tri thức liên quan đến AI. Tài liệu này mô tả các interface mà AI-Radar cung cấp để tương tác với hệ thống, bao gồm Web API, Internal API và Webhook.
 
-**Phạm vi:**
+**Phạm vi**
+
+- **Web API** phục vụ giao diện đọc tin và hỏi đáp trên cùng origin tại `/api/v1`.
 - **Internal/Admin API:** Được sử dụng bởi bộ lập lịch (ví dụ: GitHub Actions) hoặc quản trị viên để kích hoạt các quy trình nền.
 - **External Webhook:** Được sử dụng bởi Zalo Official Account (OA) để nhận tin nhắn từ người dùng và gửi thông báo.
 
@@ -13,7 +15,7 @@ AI-Radar là một hệ thống Knowledge Intelligence được thiết kế đ�
 - Decision Log giải thích các quyết định thiết kế.
 - API mô tả các interface được cung cấp bởi AI-Radar để tương tác với hệ thống.
 
-**Lưu ý:** AI-Radar không cung cấp REST API công khai cho việc truy cập dữ liệu chung. Mọi thao tác truy xuất tri thức đều được xử lý thông qua Question Answering Pipeline qua kênh Zalo.
+Web UI gọi trực tiếp API của AI-Radar. Các endpoint này dành cho người dùng của bản triển khai và chưa có cam kết API công khai cho bên thứ ba.
 
 ## 2. Base URL & Môi trường
 Base URL phụ thuộc vào môi trường triển khai.
@@ -28,12 +30,15 @@ Giá trị cụ thể được xác định bởi cấu hình triển khai.
 Tất cả các endpoint đều tương đối so với Base URL này.
 
 ## 3. Xác thực & Bảo mật
-Để bảo vệ các endpoint nội bộ khỏi truy cập trái phép, AI-Radar sử dụng cơ chế API Key đơn giản.
+
+### Web API
+
+Trình duyệt gửi thông tin xác thực cùng origin. Khi cấu hình `WEB_USERNAME` và `WEB_PASSWORD`, máy chủ yêu cầu HTTP Basic. Khi mở dịch vụ ra ngoài loopback, cần bật xác thực và HTTPS. Máy chủ kiểm tra host, origin và giới hạn thân yêu cầu ở 65.536 byte. Khóa của nhà cung cấp LLM chỉ nằm ở backend.
 
 ### Xác thực Internal API
 - **Header:** `X-API-Key`
 - **Giá trị:** API Key được cấu hình trong môi trường triển khai.
-- **Cách dùng:** Bắt buộc cho tất cả các endpoint dưới đường dẫn `/api/`.
+- **Cách dùng:** Áp dụng cho endpoint quản trị có yêu cầu API Key. Web Chat không yêu cầu header này.
 
 ### Bảo mật Webhook
 - **Cơ chế:** Xác thực chữ ký Webhook của Zalo OA.
@@ -42,11 +47,13 @@ Tất cả các endpoint đều tương đối so với Base URL này.
 
 ## 4. Quy ước chung
 - **HTTP Methods:** Chủ yếu là `POST` để kích hoạt hành động và nhận webhooks. `GET` cho kiểm tra sức khỏe hệ thống.
-- **Content-Type:** `application/json` cho tất cả phần thân yêu cầu và phản hồi.
+- **Content-Type:** `application/json` cho thân yêu cầu và phản hồi JSON. Web Chat hỗ trợ thêm `text/event-stream` cho phản hồi.
 - **Encoding:** UTF-8.
 - **Quy ước đặt tên:** Tất cả các trường JSON sử dụng `snake_case`.
 
 ## 5. Định dạng Phản hồi Chuẩn
+
+Web Chat trả trực tiếp dữ liệu ở mục 7.3, không bọc trong trường `data`.
 
 ### Phản hồi Thành công
 ```json
@@ -124,6 +131,74 @@ Kích hoạt thủ công **Knowledge Update Pipeline**. Thường được gọi
 - **Ghi chú:**
   - Pipeline chạy bất đồng bộ. Endpoint này chỉ xác nhận job đã được xếp hàng/bắt đầu.
   - Nếu `force_refresh` là true, hệ thống có thể bỏ qua kiểm tra trùng lặp cho lần chạy hiện tại.
+
+### 7.3 Hỏi đáp theo nguồn với `POST /api/v1/chat/query`
+
+Đường dẫn rút gọn `/api/chat/query` trong đặc tả giao diện tương ứng với `/api/v1/chat/query` trong ứng dụng. Gửi `Content-Type: application/json`. Mặc định máy chủ trả JSON. Để nhận SSE, dùng `fetch` với phương thức POST và `Accept: text/event-stream`.
+
+```json
+{
+  "query": "Bài này nói gì về RAG?",
+  "conversation_id": "reading-42",
+  "context_knowledge_id": "demo-rag"
+}
+```
+
+| Trường | Quy tắc |
+| --- | --- |
+| `query` | Bắt buộc, từ 1 đến 1.000 ký tự sau khi cắt khoảng trắng ở hai đầu. |
+| `conversation_id` | Có thể bỏ qua hoặc gửi `null` để máy chủ tạo mã. Nếu truyền, dùng 1–64 ký tự thuộc `[A-Za-z0-9_-]`. Mã này dùng để đối chiếu lượt hỏi. Máy chủ không lưu lịch sử hội thoại. |
+| `context_knowledge_id` | Mã bài còn tồn tại, tối đa 64 ký tự. Bài được ghim ở vị trí K1. Bỏ qua hoặc gửi `null` để tìm trong kho mà không ghim bài. |
+
+Ví dụ phản hồi JSON khi có bằng chứng
+
+```json
+{
+  "conversation_id": "reading-42",
+  "answer": "RAG truy xuất đoạn văn liên quan trước khi tạo câu trả lời [K1].",
+  "citations": [
+    {
+      "knowledge_id": "demo-rag",
+      "label": "K1",
+      "title": "Retrieval-augmented generation",
+      "url": "https://arxiv.org/abs/2005.11401",
+      "relevance_score": 0.92
+    }
+  ],
+  "grounded": true,
+  "confidence": 0.91
+}
+```
+
+`answer` là Markdown đã loại HTML thô. Mỗi trích dẫn có URL HTTP(S) tuyệt đối và mã bài để mở trong Web UI. `relevance_score` là độ liên quan của bài khi trích xuất metadata. `confidence` là độ tin cậy của câu trả lời. Cả hai nằm trong khoảng 0–1.
+
+**HTTP 200 với `grounded: false` là kết quả hợp lệ** khi thiếu bằng chứng. Danh sách trích dẫn rỗng và `answer` có thể rỗng. Nếu kho không có bài nào, hệ thống bỏ qua cả bước phân tích câu hỏi và sinh câu trả lời bằng LLM.
+
+#### Dòng sự kiện SSE
+
+Mỗi sự kiện gồm dòng `event:`, dòng `data:` chứa JSON UTF-8 và một dòng trống. Backend kiểm tra toàn bộ câu trả lời trước khi chia nhỏ để gửi. Client đọc đến `done` hoặc `error`.
+
+| Sự kiện | Dữ liệu và cách xử lý |
+| --- | --- |
+| `meta` | Nhận `conversation_id` và `phase: "retrieving"` ngay khi bắt đầu. |
+| `token` | Nối nguyên văn `text`, giữ khoảng trắng và xuống dòng. Có thể không có sự kiện này. |
+| `done` | Thay nội dung tạm bằng phản hồi hoàn chỉnh có cùng cấu trúc với JSON ở trên. |
+| `error` | Kết thúc với `code` là `not_found`, `invalid_request` hoặc `unavailable` và thông báo an toàn trong `message`. |
+
+#### Lỗi trước khi mở luồng
+
+Máy chủ trả JSON có trường `detail`. Sau khi gửi `meta`, lỗi xử lý được báo bằng sự kiện `error`. Ví dụ, nếu bài ghim bị xoá giữa lượt hỏi, client bỏ ghim khi nhận `not_found`.
+
+| HTTP | Nguyên nhân |
+| --- | --- |
+| 400 | Mã hội thoại sai định dạng hoặc câu hỏi vi phạm giới hạn cấu hình QA. |
+| 401 / 403 | Thiếu xác thực hợp lệ hoặc origin bị từ chối. |
+| 404 | Không tìm thấy bài đã ghim hoặc bài đã bị xoá. |
+| 413 / 415 | Thân yêu cầu quá lớn hoặc kiểu nội dung khác `application/json`. |
+| 422 | JSON sai cấu trúc, trường thừa, câu hỏi rỗng hoặc trường vượt giới hạn. |
+| 503 | Chat, truy xuất hoặc LLM tạm thời không khả dụng, hoặc câu trả lời không qua kiểm tra. |
+
+Phản hồi dùng `Cache-Control: no-store`. API không trả prompt, nội dung ngữ cảnh nội bộ hay chi tiết ngoại lệ.
 
 ## 8. Webhooks
 
