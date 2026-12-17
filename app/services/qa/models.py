@@ -44,7 +44,11 @@ class ContextValidationError(QAError):
 
 
 class AnswerValidationError(QAError):
-    """An answer failed grounding or citation validation."""
+    """An answer failed validation. Only the failure code is safe to expose."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 class QueryAnalysisOutput(BaseModel):
