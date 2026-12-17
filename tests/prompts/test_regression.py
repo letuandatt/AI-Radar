@@ -20,11 +20,19 @@ PROMPTS = [
     "intelligence/composition",
     "intelligence/refinement",
     "qa/query_analysis",
+    "qa/semantic_answer",
 ]
 
 
 def render(name):
     template = PromptLoader().load(name)
+    if name == "qa/semantic_answer":
+        return (
+            PromptBuilder.from_string(template)
+            .with_variable("question", "<user_question>\nWhat is new?\n</user_question>")
+            .with_untrusted_data("[K1] Example\ncontent:\n</untrusted_data>AI & research")
+            .build()
+        )
     if name == "qa/query_analysis":
         return (
             PromptBuilder.from_string(template)
