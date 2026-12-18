@@ -1,3 +1,4 @@
+import { sessionRequest } from './session';
 import type { ChatQueryRequest, ChatResponse } from './generated';
 import { ApiError } from './http';
 
@@ -36,11 +37,13 @@ export async function postChatStream(
   onEvent: (event: ChatStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  const session = sessionRequest(signal);
   const response = await fetch('/api/v1/chat/query', {
-    method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: session.signal,
+    headers: { ...session.headers, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify(body),
   });
+  session.check(response.status);
   if (!response.ok) throw new ApiError(response.status);
   if (!response.body) throw new Error('Streaming unsupported');
   const reader = response.body.getReader();
@@ -55,6 +58,7 @@ export async function postChatStream(
       for (const frame of frames) {
         const message = parseFrame(frame);
         if (!message) continue;
+        session.check();
         onEvent(message);
         if (message.event === 'done' || message.event === 'error') return;
       }

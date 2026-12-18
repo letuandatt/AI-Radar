@@ -1,0 +1,140 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowRight, Check, Eye, EyeOff, Mail, Radio } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  loginAccount, logoutAccount, logoutAllSessions, registerAccount, verifyEmail, type SessionView,
+} from '../../api/generated';
+import { ApiError } from '../../api/http';
+
+function Cover({ title, accent, intro, children }: {
+  title: string; accent: string; intro: string; children: ReactNode;
+}) {
+  return <section className="auth-sheet">
+    <div className="auth-intro">
+      <span className="eyebrow"><span className="signal-dot" /> YOUR SPACE</span>
+      <h1>{title}<br /><em>{accent}.</em></h1>
+      <p>{intro}</p>
+      {import.meta.env.MODE === 'mock' && <p>Sample sign-in only. Use fictional details.</p>}
+      <div className="auth-wave" aria-hidden><Radio size={26} />
+        {Array.from({ length: 52 }, (_, i) => (
+          <i key={i} style={{ height: 3 + Math.sin(i * .43) ** 2 * (36 - i * .62) }} />
+        ))}
+      </div>
+    </div>
+    <div className="auth-panel">{children}</div>
+  </section>;
+}
+
+export function Account({ session, onLogout }: { session: SessionView; onLogout(): void }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const viewer = session.viewer;
+  async function leave(all: boolean) {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await (all ? logoutAllSessions({}) : logoutAccount({}));
+      onLogout();
+    } catch { setFailed(true); setBusy(false); }
+  }
+  return <Cover title="Your space." accent="Your pace"
+    intro="Account preview. The feed and dashboard are unavailable while we set up access for each role.">
+    {viewer ? <>
+      <span className="eyebrow"><Check size={16} /> SIGNED IN</span>
+      <h2>{viewer.display_name}</h2>
+      <p>{viewer.role === 'admin' ? 'Administrator' : 'Reader'}</p>
+      <button className="pill-button" disabled={busy} onClick={() => void leave(false)}>Sign out</button>
+      <button className="text-link" disabled={busy} onClick={() => void leave(true)}>Sign out everywhere</button>
+      {failed && <p role="alert">Couldn’t confirm sign-out. Check your connection and try again.</p>}
+    </> : <>
+      <h2>Welcome to AI-Radar</h2>
+      <Link className="pill-button primary-button" to="/login">Sign in <ArrowRight size={16} /></Link>
+      {session.registration_enabled && <Link className="text-link" to="/register">Create an account</Link>}
+    </>}
+  </Cover>;
+}
+
+export function Entry({ kind, enabled, token, onLogin, refresh }: {
+  kind: 'login' | 'register' | 'verify'; enabled: boolean; token: string;
+  onLogin(session: SessionView): void; refresh(): void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [sent, setSent] = useState(false);
+  const [show, setShow] = useState(false);
+  const login = kind === 'login';
+  const verify = kind === 'verify';
+  const navigate = useNavigate();
+  const { state, search } = useLocation();
+  const title = login ? 'Welcome' : verify ? 'Make it' : 'Stay in';
+  const accent = login ? 'back' : verify ? 'yours' : 'the loop';
+  const intro = login ? 'Sign in to your AI-Radar account.' : verify ?
+    'Choose your name and a password to finish setting up your account.' :
+    'Verify your email first. You’ll choose a password when you open the link.';
+  const blocked = !login && !enabled;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    const field = (name: string) => String(data.get(name) ?? '');
+    const password = field('password');
+    if ((login || verify) && ([...password].length < 15 || [...password].length > 128)) {
+      setError('Use 15 to 128 characters for your password.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      if (login) {
+        const result = await loginAccount({ email: field('email'), password });
+        onLogin(result);
+        const next = new URLSearchParams(search).get('next');
+        navigate(next === '/settings' || next === '/' ? next : '/settings', { replace: true });
+      } else if (verify) {
+        await verifyEmail({ token, display_name: field('name'), password });
+        navigate('/login', { replace: true, state: { verified: true } });
+      } else {
+        await registerAccount({ email: field('email') });
+        setSent(true);
+      }
+    } catch (e) {
+      const code = e instanceof ApiError ? e.status : 0;
+      setError(code === 401 ? 'Check your email and password, then try again.' :
+        code === 400 ? 'This link is invalid or expired. Request a new link.' :
+        code === 403 ? 'Your session changed. Refresh before trying again.' :
+        code === 422 ? 'Please check the details you entered.' :
+        code === 429 ? 'Too many attempts. Please wait before trying again.' :
+        'Couldn’t reach AI-Radar. Check your connection and try again.');
+    } finally { setBusy(false); }
+  }
+  return <Cover title={title} accent={accent} intro={intro}>
+    {blocked ? <p role="status">Registration is closed.</p> :
+      verify && !token ? <p role="alert">This link is incomplete. Request a new link.</p> :
+      <form onSubmit={submit}>
+        {login && state?.verified && <p role="status">Email verified. Sign in to continue.</p>}
+        {sent && <p role="status">Check your inbox. If eligible, you’ll receive a link valid for 30 minutes.</p>}
+        {verify ? <label>Display name<input autoComplete="nickname" required name="name" maxLength={60} /></label> :
+          <label>Email address<input type="email" autoComplete={login ? 'username' : 'email'}
+            placeholder="you@example.com" required name="email" /></label>}
+        {(login || verify) && <div>
+          <label htmlFor="password">{verify ? 'New password' : 'Password'}</label>
+          <div className="auth-secret">
+            <input id="password" required name="password" type={show ? 'text' : 'password'}
+              autoComplete={verify ? 'new-password' : 'current-password'} />
+            <button type="button" aria-label={show ? 'Hide password' : 'Show password'}
+              onClick={() => setShow(!show)}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          </div>
+          {verify && <small>Use 15–128 characters. Spaces count.</small>}
+        </div>}
+        {error && <p role="alert">{error}</p>}
+        {error.includes('Refresh') && <button type="button" className="text-link" onClick={refresh}>Refresh session</button>}
+        <button className="pill-button primary-button" disabled={busy}>
+          {busy ? 'Please wait…' : login ? 'Sign in' : verify ? 'Create account' : sent ? 'Resend link' : 'Send verification link'}
+          {kind === 'register' ? <Mail size={16} /> : <ArrowRight size={16} />}
+        </button>
+      </form>}
+    {login && enabled && <Link className="text-link" to="/register">Create an account</Link>}
+    {verify && enabled && <Link className="text-link" to="/register">Request a new link</Link>}
+    {!login && <Link className="text-link" to="/login">Back to sign in</Link>}
+  </Cover>;
+}
