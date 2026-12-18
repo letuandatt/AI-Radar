@@ -80,6 +80,7 @@ class ZaloWebhookHandler:
         self._stop = Event()
         self._active = 0
         self._ready = False
+        self._next_purge = 0.0
 
     def start(self) -> None:
         if not self.enabled or self.events.path != self.deliveries.path or self._threads:
@@ -88,6 +89,7 @@ class ZaloWebhookHandler:
             self.events.owner.acquire()
             self.events.recover()
             self.events.purge()
+            self._next_purge = self.events.clock() + 86400
             with self._guard:
                 for _ in range(self.workers):
                     worker = Thread(target=self._work, name="oa-qa", daemon=True)
@@ -162,6 +164,9 @@ class ZaloWebhookHandler:
         with self._guard:
             if not self._ready:
                 return WebhookResult(503)
+            if self.events.clock() >= self._next_purge:
+                self.events.purge()
+                self._next_purge = self.events.clock() + 86400
             if self.events.seen(job.event_id):
                 return WebhookResult(200, ok=True, duplicate=True)
             if not self.permitted:
@@ -239,7 +244,13 @@ class ZaloWebhookHandler:
             delivery_id = claim.delivery_id
             if not isinstance(claim, Claim):
                 return
-            result = submit_zalo(self.client, self.credentials.owner_id, answer, claim.attempt_key)
+            # A busy database can delay the claim until after expiry or shutdown.
+            if self._can_reply(job):
+                result = submit_zalo(
+                    self.client, self.credentials.owner_id, answer, claim.attempt_key
+                )
+            else:
+                result = ChannelResult(status="skipped", error_code="reply_unavailable")
             try:
                 saved = self.deliveries.finish(claim.delivery_id, claim.attempt_key, result)
             except sqlite3.Error:

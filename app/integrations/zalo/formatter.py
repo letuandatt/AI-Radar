@@ -46,7 +46,11 @@ def safe_link(value: str) -> bool:
     try:
         return ip_address(host).is_global
     except ValueError:
-        return "." in host and not host.endswith((".local", ".localhost", ".internal"))
+        return (
+            "." in host
+            and not host.endswith((".local", ".localhost", ".internal"))
+            and not re.fullmatch(r"[0-9.]+", host)
+        )
 
 
 class ZaloAnswerFormatter:
@@ -57,7 +61,9 @@ class ZaloAnswerFormatter:
             raise ValueError("Invalid answer budget")
         if not response.grounded or not response.citations:
             return self.fallback[:max_chars]
-        text = BeautifulSoup(clean(response.answer), "html.parser").get_text(" ")
+        text = clean(response.answer)
+        if "<" in text:
+            text = clean(BeautifulSoup(text, "html.parser").get_text(" "))
         text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
         text = re.sub(r"(?:\b[a-z][a-z0-9+.-]*:|www\.)\S+", "", text, flags=re.I)
         text = re.sub(r"\[K[0-9]+\]|[*_#\x60~<>\\]", "", text)
@@ -76,4 +82,7 @@ class ZaloAnswerFormatter:
             addition = ("\n\nNguồn\n" if not footer else "\n") + link
             if len(footer + addition) + min(100, len(text)) <= max_chars:
                 footer += addition
-        return format_markdown(text, max_chars - len(footer)) + footer
+        if not links:
+            return self.fallback[:max_chars]
+        body = format_markdown(text, max_chars - len(footer))
+        return body + footer if body else self.fallback[:max_chars]
