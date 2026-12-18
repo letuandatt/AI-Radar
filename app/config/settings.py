@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.config.importance import ImportanceConfig
+from app.config.notification import NotificationConfig, notification_settings
 from app.config.qa import QAConfig
 
 DEFAULT_LLM_MAX_PROMPT_TOKENS = 12_000
@@ -63,7 +64,17 @@ class Settings(BaseSettings, LLMConfig):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
+        dotenv_filtering="match_prefix",
     )
+
+    notification: NotificationConfig = Field(default_factory=NotificationConfig)
+    # Register flat keys with both built-in sources, keeping extra="forbid".
+    notification_enabled_channels: str | None = Field(default=None, exclude=True)
+    notification_max_attempts: int | None = Field(default=None, exclude=True)
+    notification_retry_backoff_seconds: int | None = Field(default=None, exclude=True)
+    notification_history_limit: int | None = Field(default=None, exclude=True)
+    _map_notifications = model_validator(mode="before")(notification_settings)
+    zalo_recipient_id: str = Field(default="", repr=False, exclude=True)
 
     importance: ImportanceConfig = Field(default_factory=ImportanceConfig)
     qa: QAConfig = Field(default_factory=QAConfig)
