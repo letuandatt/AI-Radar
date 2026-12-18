@@ -118,6 +118,7 @@ class VectorSearchService:
         metadata_filter: MetadataFilter | None = None,
         top_k: int = 20,
         _prebuilt_filter: Any = None,
+        candidate_ids: frozenset[str] | None = None,
     ) -> list[VectorSearchResult]:
         """Search using a pre-computed vector.
 
@@ -139,6 +140,13 @@ class VectorSearchService:
             if not metadata_filter.is_empty():
                 qdrant_filter = self._filter_engine.build_qdrant_filter(metadata_filter)
 
+        if candidate_ids is not None:
+            if not candidate_ids:
+                return []
+            ids = qdrant_models.HasIdCondition(has_id=sorted(candidate_ids))
+            qdrant_filter = qdrant_models.Filter(
+                must=[qdrant_filter, ids] if qdrant_filter else [ids]
+            )
         # Search Qdrant
         raw_results = self._qdrant_store.search_vectors(
             query_vector=vector,

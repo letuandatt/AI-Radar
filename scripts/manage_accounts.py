@@ -1,5 +1,6 @@
 """Provision the first administrator interactively from the project root."""
 
+import argparse
 import sys
 import time
 import warnings
@@ -8,8 +9,11 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.api.config import WebConfig
+from app.models.read_scope import ReadScope
 from app.services.email.models import normalize_email
 from app.services.identity.credentials import hash_password
+from app.services.identity.reviews import approve, snapshot
 from app.storage.knowledge.identity_store import IdentityStore
 
 
@@ -18,7 +22,35 @@ class Location(BaseSettings):
     sqlite_path: Path = Path("app/storage/knowledge/knowledge.db")
 
 
+def review() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--date", required=True)
+    parser.add_argument("--admin-id", required=True)
+    args = parser.parse_args(sys.argv[2:])
+    try:
+        store = IdentityStore(Location().sqlite_path)
+        scope = ReadScope(
+            frozenset((s.source_type, s.source_name) for s in WebConfig().public_sources)
+        )
+        with store.connection() as db:
+            preview = snapshot(db, args.date, scope)
+        print(preview.digest.model_dump_json(indent=2))
+        print("SHA-256", preview.fingerprint)
+        if input("Check all prose, evidence and links. Type APPROVE to publish: ") != "APPROVE":
+            return 2
+        approve(store, args.date, scope, args.admin_id, preview.fingerprint)
+    except Exception:
+        print(
+            "Review failed. Check evidence, source permissions and administrator.", file=sys.stderr
+        )
+        return 1
+    print("Digest approved.")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["review-digest"] and sys.stdin.isatty():
+        return review()
     if sys.argv[1:] != ["bootstrap-admin"] or not sys.stdin.isatty():
         print(
             "Run python -m scripts.manage_accounts bootstrap-admin in a terminal.", file=sys.stderr

@@ -112,6 +112,7 @@ def create_app(
         )
     elif identity and identity.path.exists():
         identity.check_mode(False)
+    app.state.web_config = config
     app.state.accounts = accounts
     app.include_router(
         auth_router,

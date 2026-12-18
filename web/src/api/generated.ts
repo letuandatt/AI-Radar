@@ -837,6 +837,11 @@ export interface SessionView {
   viewer: Viewer | null;
 }
 
+export interface SourceFacet {
+  source_name: string;
+  source_type: string;
+}
+
 /**
  * Health status of a knowledge source.
  *
@@ -2742,6 +2747,107 @@ export const useAddKnowledge = <TError = ApiError | void,
       > => {
       return useMutation(getAddKnowledgeMutationOptions(options), queryClient);
     }
+
+export const getGetKnowledgeFacetsUrl = () => {
+
+
+
+
+  return `/api/v1/knowledge/facets`
+}
+
+/**
+ * @summary Facets
+ */
+export const getKnowledgeFacets = async ( options?: Parameters<typeof apiFetch>[1]): Promise<SourceFacet[]> => {
+
+  return apiFetch<SourceFacet[]>(getGetKnowledgeFacetsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetKnowledgeFacetsQueryKey = () => {
+    return [
+    `/api/v1/knowledge/facets`
+    ] as const;
+    }
+
+
+export const getGetKnowledgeFacetsQueryOptions = <TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetKnowledgeFacetsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getKnowledgeFacets>>> = ({ signal }) => getKnowledgeFacets({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetKnowledgeFacetsQueryResult = NonNullable<Awaited<ReturnType<typeof getKnowledgeFacets>>>
+export type GetKnowledgeFacetsQueryError = ApiError
+
+
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeFacets>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeFacets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeFacets>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeFacets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Facets
+ */
+
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetKnowledgeFacetsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getFilterKnowledgeUrl = () => {
 

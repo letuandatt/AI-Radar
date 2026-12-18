@@ -42,6 +42,7 @@ import type {
   RetrievalResponse,
   SearchRequest,
   SessionView,
+  SourceFacet,
   SourceHealth,
   Status,
   UISchema,
@@ -89,6 +90,8 @@ export const getGetHealthResponseMock = (overrideResponse: Partial<Extract<Statu
 export const getListKnowledgeResponseMock = (overrideResponse: Partial<Extract<BrowsePage, object>> = {}): BrowsePage => ({items: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({content_hash: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), id: faker.string.alpha({length: {min: 10, max: 20}}), published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), topics: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined])})), undefined]), page_info: {has_next: faker.datatype.boolean(), has_prev: faker.datatype.boolean(), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), total: faker.helpers.arrayElement([faker.number.int(),null,])}, total: faker.number.int(), ...overrideResponse})
 
 export const getAddKnowledgeResponseMock = (overrideResponse: Partial<Extract<ManualAddResult, object>> = {}): ManualAddResult => ({analysis: faker.helpers.arrayElement(['ready','failed','unchanged'] as const), content_truncated: faker.datatype.boolean(), importance: faker.helpers.arrayElement(['ready','failed','skipped','unchanged'] as const), indexing: faker.helpers.arrayElement(['ready','partial','unchanged'] as const), knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(['created','existing'] as const), ...overrideResponse})
+
+export const getGetKnowledgeFacetsResponseMock = (): SourceFacet[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}})})))
 
 export const getFilterKnowledgeResponseMock = (overrideResponse: Partial<Extract<BrowsePage, object>> = {}): BrowsePage => ({items: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({content_hash: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), id: faker.string.alpha({length: {min: 10, max: 20}}), published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), topics: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined])})), undefined]), page_info: {has_next: faker.datatype.boolean(), has_prev: faker.datatype.boolean(), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), total: faker.helpers.arrayElement([faker.number.int(),null,])}, total: faker.number.int(), ...overrideResponse})
 
@@ -329,6 +332,18 @@ export const getAddKnowledgeMockHandler = (overrideResponse?: ManualAddResult | 
   }, options)
 }
 
+export const getGetKnowledgeFacetsMockHandler = (overrideResponse?: SourceFacet[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<SourceFacet[]> | SourceFacet[]), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/knowledge/facets', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetKnowledgeFacetsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getFilterKnowledgeMockHandler = (overrideResponse?: BrowsePage | ((info: Parameters<HttpResponseResolver<PathParams, BrowseQuery>>[0]) => Promise<BrowsePage> | BrowsePage), options?: RequestHandlerOptions) => {
   return http.post<PathParams, BrowseQuery>('*/api/v1/knowledge/search', async (info: Parameters<HttpResponseResolver<PathParams, BrowseQuery>>[0]) => {
 
@@ -514,6 +529,7 @@ export const getAIRadarMock = () => [
   getGetHealthMockHandler(),
   getListKnowledgeMockHandler(),
   getAddKnowledgeMockHandler(),
+  getGetKnowledgeFacetsMockHandler(),
   getFilterKnowledgeMockHandler(),
   getGetKnowledgeMockHandler(),
   getGetFeedbackMockHandler(),

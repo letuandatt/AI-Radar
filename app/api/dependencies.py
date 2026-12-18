@@ -5,6 +5,8 @@ from collections.abc import Callable
 
 from fastapi import HTTPException, Request
 
+from app.models.read_scope import ReadScope
+from app.services.identity.limits import Limited, keyed, reserve
 from app.services.identity.policy import POLICY, Principal
 from app.services.identity.sessions import Sessions
 
@@ -60,3 +62,32 @@ def write_guard(request: Request, permission: str) -> Callable[[sqlite3.Connecti
             raise HTTPException(403, "Access denied")
 
     return check
+
+
+def read_scope(request: Request) -> ReadScope | None:
+    actor = principal(request)
+    if actor is None or actor.role == "admin":
+        return None
+    return ReadScope(
+        frozenset(
+            (s.source_type, s.source_name) for s in request.app.state.web_config.public_sources
+        )
+    )
+
+
+def limit_search(request: Request) -> None:
+    actor = principal(request)
+    if not actor:
+        return
+    sessions: Sessions = request.app.state.accounts.sessions
+    ip = request.client.host if request.client else "unknown"
+    bucket = keyed(
+        sessions.key, "search-user" if actor.account_id else "search-ip", actor.account_id or ip
+    )
+    try:
+        with sessions.store.connection(write=True) as db:
+            reserve(db, bucket, int(sessions.clock()), 60, 60 if actor.account_id else 30)
+    except Limited as exc:
+        raise HTTPException(
+            429, "Too many searches", headers={"Retry-After": str(exc.seconds)}
+        ) from exc

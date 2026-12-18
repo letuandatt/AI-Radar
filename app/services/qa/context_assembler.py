@@ -5,6 +5,7 @@ import re
 from hashlib import sha256
 
 from app.config.qa import QAConfig
+from app.models.read_scope import ReadScope, public_link
 from app.services.qa.models import (
     Candidate,
     ContextBlock,
@@ -82,6 +83,7 @@ class ContextAssembler:
         *,
         question: str,
         pinned_knowledge_id: str | None = None,
+        scope: ReadScope | None = None,
     ) -> ContextPack:
         """Assign consecutive citation labels only to usable excerpts."""
         rows = list(selected)
@@ -105,7 +107,9 @@ class ContextAssembler:
             candidate = row.candidate
             detail = prefetched or self._access.get_knowledge_item(candidate.knowledge_id)
             prefetched = None
-            if detail is None:
+            if detail is None or (
+                scope is not None and not scope.allows(detail.source_type, detail.source_name)
+            ):
                 if candidate.knowledge_id == pinned_knowledge_id:
                     raise QANotFoundError("Context knowledge item not found")
                 logger.debug("Skipping unavailable knowledge item %.8s", candidate.knowledge_id)
@@ -114,6 +118,8 @@ class ContextAssembler:
             source_url = detail.source_url
             if not source_url and candidate.knowledge_id != pinned_knowledge_id:
                 source_url = candidate.source_url
+            if scope is not None:
+                source_url = public_link(detail.source_url or "")
             if not source_url or not source_url.strip():
                 continue
             limit = min(self._config.chars_per_item, remaining)

@@ -5,8 +5,12 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel
 
+from app.api.dependencies import limit_search, principal, read_scope
 from app.api.v1.models import DigestView, SchemaField, SearchRequest, Status, UISchema
+from app.models.read_scope import ReadScope, public_link, scoped
+from app.services.identity.reviews import reviewed
 from app.services.knowledge.models import ManualAddError, ManualAddRequest, ManualAddResult
 from app.services.repository.browse_models import BrowseDetail, BrowsePage, BrowseQuery
 from app.services.repository.query_models import RepositoryStatistics, SourceHealth
@@ -51,7 +55,9 @@ async def source_health(request: Request):
 @router.get("/knowledge", operation_id="listKnowledge", response_model=BrowsePage)
 async def knowledge(request: Request, query: Annotated[BrowseQuery, Query()]):
     """Read a bounded page with repeatable source/topic query parameters."""
-    return await asyncio.to_thread(services(request).browse.search, query)
+    return await asyncio.to_thread(
+        services(request).browse.search, query, **scoped(read_scope(request))
+    )
 
 
 @router.post(
@@ -82,16 +88,63 @@ async def add_knowledge(request: Request, body: ManualAddRequest):
 @router.post("/knowledge/search", operation_id="filterKnowledge", response_model=BrowsePage)
 async def filter_knowledge(request: Request, query: BrowseQuery):
     """Read a bounded page using structured JSON filters."""
-    return await asyncio.to_thread(services(request).browse.search, query)
+    return await asyncio.to_thread(
+        services(request).browse.search, query, **scoped(read_scope(request))
+    )
+
+
+class SourceFacet(BaseModel):
+    source_type: str
+    source_name: str
+
+
+@router.get(
+    "/knowledge/facets", operation_id="getKnowledgeFacets", response_model=list[SourceFacet]
+)
+async def facets(request: Request):
+    return await asyncio.to_thread(services(request).browse.facets, read_scope(request))
 
 
 @router.get("/knowledge/{item_id}", operation_id="getKnowledge", response_model=BrowseDetail)
 async def detail(request: Request, item_id: str):
     """Return only typed content and provenance fields."""
-    obj = await asyncio.to_thread(services(request).app_service.get_knowledge_object, item_id)
-    if obj is None:
+    scope = read_scope(request)
+    if scope is not None and not await asyncio.to_thread(
+        services(request).browse.contains, item_id, scope
+    ):
         raise HTTPException(404, "Knowledge item not found")
-    return BrowseDetail.model_validate(obj.model_dump())
+    obj = await asyncio.to_thread(services(request).app_service.get_knowledge_object, item_id)
+    if obj is None or (scope is not None and not scope.allows(obj.source_type, obj.source_name)):
+        raise HTTPException(404, "Knowledge item not found")
+    item = BrowseDetail.model_validate(obj.model_dump())
+    if scope is not None:
+        item.source_url = public_link(item.source_url)
+    return item
+
+
+def restrict(
+    result: RetrievalResponse, ids: frozenset[str], scope: ReadScope | None
+) -> RetrievalResponse:
+    if scope is None:
+        return result
+    hits = [
+        hit.model_copy(update={"source_url": public_link(hit.source_url or "") or None})
+        for hit in result.results
+        if hit.knowledge_id in ids and scope.allows(hit.source_type, hit.source_name)
+    ]
+    return result.model_copy(update={"results": hits, "total_matches": len(hits)})
+
+
+def check_search(request: Request, method: str) -> None:
+    actor = principal(request)
+    if actor and "search.semantic" not in actor.permissions and method != "keyword":
+        raise HTTPException(403, "Sign in for semantic search")
+    engine = services(request).retrieval
+    if engine is None:
+        raise HTTPException(503, "Retrieval unavailable")
+    if actor and method == "keyword" and not engine.keyword_ready:
+        raise HTTPException(503, "Keyword index unavailable. Rebuild BM25 locally.")
+    limit_search(request)
 
 
 @router.get(
@@ -100,19 +153,39 @@ async def detail(request: Request, item_id: str):
 async def related(request: Request, item_id: str, top_k: int = Query(default=3, ge=1, le=20)):
     """Find related items without exposing vectors or provider configuration."""
     bound = services(request)
-    if bound.retrieval is None:
-        raise HTTPException(503, "Retrieval unavailable")
-    if await asyncio.to_thread(bound.app_service.get_knowledge_object, item_id) is None:
-        raise HTTPException(404, "Knowledge item not found")
-    return await asyncio.to_thread(bound.retrieval.get_related_items, item_id, top_k=top_k)
+    actor = principal(request)
+    guest = actor is not None and actor.role == "guest"
+    item = await detail(request, item_id)
+    await asyncio.to_thread(check_search, request, "keyword" if guest else "vector")
+    scope = read_scope(request)
+    if scope is None:
+        return await asyncio.to_thread(bound.retrieval.get_related_items, item_id, top_k=top_k)
+    ids = await asyncio.to_thread(bound.browse.matching_ids, BrowseQuery(), scope=scope) - {item_id}
+    if not ids:
+        return RetrievalResponse(
+            query=f"related_to:{item_id}", method="keyword" if guest else "vector"
+        )
+    if guest:
+        result = await asyncio.to_thread(
+            bound.retrieval.search,
+            item.title[:1000],
+            method="keyword",
+            top_k=top_k,
+            candidate_ids=ids,
+        )
+    else:
+        result = await asyncio.to_thread(
+            bound.retrieval.get_related_items, item_id, top_k=top_k, candidate_ids=ids
+        )
+    return restrict(result, ids, scope)
 
 
 @router.post("/retrieval/search", operation_id="searchKnowledge", response_model=RetrievalResponse)
 async def search(request: Request, body: SearchRequest):
     """Rank eligible live records; both retrieval branches apply the same ID restriction."""
     bound = services(request)
-    if bound.retrieval is None:
-        raise HTTPException(503, "Retrieval unavailable")
+    await asyncio.to_thread(check_search, request, body.method)
+    scope = read_scope(request)
 
     query = body.filters or BrowseQuery()
     allowed = {"source_types", "source_names", "topics", "published_after", "published_before"}
@@ -120,7 +193,7 @@ async def search(request: Request, body: SearchRequest):
     if body.filters is not None and body.filters.model_fields_set - allowed:
         raise HTTPException(400, "Ranking search does not accept pagination or sorting")
 
-    candidate_ids = await asyncio.to_thread(bound.browse.matching_ids, query)
+    candidate_ids = await asyncio.to_thread(bound.browse.matching_ids, query, **scoped(scope))
     result = await asyncio.to_thread(
         bound.retrieval.search,
         body.query,
@@ -129,7 +202,7 @@ async def search(request: Request, body: SearchRequest):
         candidate_ids=candidate_ids,
     )
 
-    return result.model_copy(
+    return restrict(result, candidate_ids, scope).model_copy(
         update={
             "filters_applied": query.model_dump(mode="json", include=allowed, exclude_none=True)
             if body.filters is not None
@@ -140,7 +213,12 @@ async def search(request: Request, body: SearchRequest):
 
 async def saved_digest(request: Request, day: str) -> DigestView:
     """Read a cached digest without invoking generation or delivery."""
-    result = await asyncio.to_thread(services(request).browse.access.get_digest, day)
+    scope = read_scope(request)
+    if scope is not None:
+        rows = await asyncio.to_thread(reviewed, request.app.state.identity, scope, 1, day)
+        result = rows[0] if rows else None
+    else:
+        result = await asyncio.to_thread(services(request).browse.access.get_digest, day)
     if result is None:
         raise HTTPException(404, "Saved digest not found")
     return DigestView.model_validate(result.model_dump())
@@ -155,13 +233,17 @@ async def digest(request: Request, date: date):
 @router.get("/digest/history", operation_id="getDigestHistory", response_model=list[str])
 async def history(request: Request, limit: int = Query(default=30, ge=1, le=366)):
     """List available archive dates newest first."""
+    scope = read_scope(request)
+    if scope is not None:
+        rows = await asyncio.to_thread(reviewed, request.app.state.identity, scope, limit)
+        return [d.digest_date for d in rows]
     return await asyncio.to_thread(services(request).browse.access.get_digest_history, limit)
 
 
 @router.get("/digest/latest", operation_id="getLatestDigest", response_model=DigestView)
 async def latest(request: Request):
     """Read the most recent saved digest."""
-    dates = await asyncio.to_thread(services(request).browse.access.get_digest_history, 1)
+    dates = await history(request, 1)
     if not dates:
         raise HTTPException(404, "Saved digest not found")
     return await saved_digest(request, dates[0])

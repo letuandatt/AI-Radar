@@ -21,6 +21,7 @@ POLICY = {
     ("GET", "/schema/{kind}"): "schema.read",
     ("GET", "/knowledge"): "content.read",
     ("POST", "/knowledge/search"): "content.read",
+    ("GET", "/knowledge/facets"): "content.read",
     ("GET", "/knowledge/{item_id}"): "content.read",
     ("GET", "/knowledge/{item_id}/related"): "search.read",
     ("POST", "/retrieval/search"): "search.read",
@@ -42,14 +43,7 @@ POLICY = {
     ("GET", "/admin/integrations"): "integrations.read",
     ("PUT", "/admin/integrations/{channel}"): "integrations.write",
 }
-PENDING = {
-    "content.read",
-    "search.read",
-    "digest.read",
-    "feedback.self",
-    "chat.ask",
-    "search.semantic",
-}
+PENDING = {"feedback.self", "chat.ask"}
 
 
 @dataclass(frozen=True)
