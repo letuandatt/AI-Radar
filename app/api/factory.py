@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.account_boundary import AccountBoundary
 from app.api.config import WebConfig
+from app.api.dependencies import authorize
 from app.api.security import CallbackPrivacy, SecurityBoundary
 from app.api.v1.admin import IntegrationConfig
 from app.api.v1.admin import router as admin_router
@@ -88,6 +89,7 @@ def create_app(
 
     app = FastAPI(
         lifespan=lifespan,
+        dependencies=[Depends(authorize)],
         title="AI-Radar",
         version="0.7.1",
         debug=False,

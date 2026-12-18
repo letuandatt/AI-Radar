@@ -1,4 +1,4 @@
-"""Small, explicit allowlist until business endpoints have per-request grants."""
+"""Authenticate browser requests before routing or reading their bodies."""
 
 import hmac
 import secrets
@@ -7,15 +7,16 @@ import sqlite3
 from fastapi import Request, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
+from starlette.routing import compile_path
 
+from app.api.dependencies import AUTH
 from app.services.identity.limits import keyed
+from app.services.identity.policy import POLICY, Principal
 from app.services.identity.sessions import MAX_AGE, Sessions
 
-PREFIX = "/api/v1/auth/"
-ROUTES = {("GET", PREFIX + "session")} | {
-    ("POST", PREFIX + name)
-    for name in ("login", "register", "verify-email", "logout", "logout-all")
-}
+MATCHERS = [
+    (method, compile_path("/api/v1" + path)[0], grant) for (method, path), grant in POLICY.items()
+]
 GUEST_TTL = 600
 
 
@@ -69,7 +70,16 @@ class AccountBoundary:
 
         path = request.scope["path"]
         origin = request.headers.get("origin")
-        if (request.method, path) not in ROUTES or request.url.query:
+        auth = (request.method, path) in AUTH
+        required = next(
+            (
+                grant
+                for method, pattern, grant in MATCHERS
+                if request.method == method and pattern.fullmatch(path)
+            ),
+            None,
+        )
+        if not auth and not required or auth and request.url.query:
             return denied(403)
         if (origin and origin != self.origin) or str(request.base_url).rstrip("/") != self.origin:
             return denied(403)
@@ -79,6 +89,14 @@ class AccountBoundary:
         except sqlite3.Error:
             return denied(503)
         request.state.viewer = viewer
+        actor = (
+            Principal(viewer["id"], viewer["role"], viewer["auth_version"])
+            if viewer
+            else Principal(None, "guest", None)
+        )
+        request.state.principal = actor
+        if required and required not in actor.permissions:
+            return denied(403 if viewer else 401)
         if request.method == "GET":
             return None
         if request.headers.getlist("origin") != [self.origin]:
@@ -88,7 +106,7 @@ class AccountBoundary:
             != "application/json"
         ):
             return denied(415)
-        if path == PREFIX + "logout-all" and viewer is None:
+        if path == "/api/v1/auth/logout-all" and viewer is None:
             return denied(401)
         if viewer is None:
             raw = request.cookies.get(self.guest, "")

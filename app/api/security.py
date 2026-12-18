@@ -9,8 +9,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api.account_boundary import PREFIX, AccountBoundary
+from app.api.account_boundary import AccountBoundary
 from app.api.config import WebConfig
+from app.api.dependencies import CALLBACKS
 
 
 class SecurityBoundary:
@@ -29,12 +30,7 @@ class SecurityBoundary:
         headers = dict(scope["headers"])
         path = scope["path"]
         origin = headers.get(b"origin", b"").decode("latin1")
-        callback = (scope["method"], path) in {
-            ("POST", "/api/webhook/brevo"),
-            ("POST", "/api/webhook/zalo"),
-            ("GET", "/api/email/unsubscribe"),
-            ("POST", "/api/email/unsubscribe"),
-        }
+        callback = (scope["method"], path) in CALLBACKS
         if self.config.auth_mode == "accounts" and not callback:
             if not self.accounts:
                 await JSONResponse({"detail": "Unavailable"}, 503)(scope, receive, send)
@@ -43,7 +39,7 @@ class SecurityBoundary:
             if failure:
                 await failure(scope, receive, send)
                 return
-        elif path.startswith(PREFIX) and path != PREFIX + "session":
+        elif path.startswith("/api/v1/auth/") and path != "/api/v1/auth/session":
             await JSONResponse({"detail": "Accounts disabled"}, 403)(scope, receive, send)
             return
         # Browsers must present a configured origin (or a true same-origin request).
