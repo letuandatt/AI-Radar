@@ -154,6 +154,59 @@ class SQLiteKnowledgeStore:
             "by_provider": {name: n for name, n in counts.items() if n},
         }
 
+    def llm_activity(self, days: int, end: datetime) -> list[dict[str, Any]]:
+        """Equal rolling UTC intervals, oldest first. Never select prompts or responses."""
+        if not 1 <= days <= 30 or end.utcoffset() is None:
+            raise ValueError("Invalid activity window")
+        end = end.astimezone(timezone.utc)
+        start = end - timedelta(days=days)
+        count = 24 if days == 1 else days
+        width = (end - start) / count
+
+        def bucket(value: str) -> int | None:
+            stamp = _usage_utc(value)
+            if not stamp:
+                return None
+            instant = datetime.fromisoformat(stamp)
+            if not start <= instant <= end:
+                return None
+            return min((instant - start) // width, count - 1)
+
+        with self._op_lock:
+            conn = self._conn_manager.get_connection()
+            conn.create_function("activity_bucket", 1, bucket, deterministic=True)
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT activity_bucket(created_at), COUNT(*),
+                           COALESCE(SUM(tokens_in),0) + COALESCE(SUM(tokens_out),0),
+                           COALESCE(SUM(cost_usd),0), COUNT(*) FILTER (WHERE status='error')
+                    FROM llm_logs WHERE provider IN ('ollama','groq')
+                      AND created_at >= ? AND created_at < ?
+                    GROUP BY 1
+                    """,
+                    (
+                        (start.date() - timedelta(days=1)).isoformat(),
+                        (end.date() + timedelta(days=2)).isoformat(),
+                    ),
+                ).fetchall()
+            finally:
+                conn.create_function("activity_bucket", 1, None)
+        totals = {row[0]: row[1:] for row in rows}
+        result = []
+        for i in range(count):
+            attempts, tokens, cost, errors = totals.get(i, (0, 0, 0, 0))
+            result.append(
+                dict(
+                    start=start + i * width,
+                    attempts=attempts,
+                    tokens=tokens,
+                    cost_usd=cost,
+                    errors=errors,
+                )
+            )
+        return result
+
     def close(self) -> None:
         """Close the underlying database connection."""
         with self._op_lock:

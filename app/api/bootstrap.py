@@ -8,6 +8,7 @@ from pathlib import Path
 from app.api.config import WebConfig
 from app.api.factory import WebServices, create_app
 from app.api.server import WebServer
+from app.api.v1.admin import IntegrationConfig
 from app.config.settings import Settings
 from app.integrations.zalo.credentials import ZaloCredentials
 from app.integrations.zalo.handler import ZaloWebhookHandler
@@ -102,6 +103,8 @@ def start_web(
         llm_status=llm_status,
         llm_usage=access.get_llm_usage if initializer.sqlite_store is not None else None,
         notifications=history,
+        integrations=IntegrationConfig.from_settings(settings, config) if settings else None,
+        llm_activity=access.get_llm_activity if initializer.sqlite_store is not None else None,
         zalo=zalo,
     )
     return WebServer(

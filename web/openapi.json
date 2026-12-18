@@ -1,6 +1,40 @@
 {
   "components": {
     "schemas": {
+      "ActivityBucket": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "attempts",
+          "tokens",
+          "cost_usd",
+          "errors"
+        ],
+        "title": "ActivityBucket",
+        "type": "object"
+      },
       "ApiError": {
         "description": "Safe error text; no exception details or rejected input values.",
         "properties": {
@@ -280,6 +314,20 @@
           }
         },
         "title": "BrowseQuery",
+        "type": "object"
+      },
+      "ChannelPause": {
+        "additionalProperties": false,
+        "properties": {
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paused"
+        ],
+        "title": "ChannelPause",
         "type": "object"
       },
       "ChatCitation": {
@@ -859,6 +907,114 @@
           "generated_at"
         ],
         "title": "Insight",
+        "type": "object"
+      },
+      "IntegrationState": {
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "daily_budget_usd": {
+            "title": "Daily Budget Usd",
+            "type": "number"
+          },
+          "daily_request_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Request Limit"
+          },
+          "daily_token_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Token Limit"
+          },
+          "email_callbacks": {
+            "title": "Email Callbacks",
+            "type": "boolean"
+          },
+          "email_configured": {
+            "title": "Email Configured",
+            "type": "boolean"
+          },
+          "enabled_channels": {
+            "items": {
+              "enum": [
+                "log",
+                "email",
+                "zalo"
+              ],
+              "type": "string"
+            },
+            "title": "Enabled Channels",
+            "type": "array"
+          },
+          "external_api": {
+            "title": "External Api",
+            "type": "boolean"
+          },
+          "history_available": {
+            "title": "History Available",
+            "type": "boolean"
+          },
+          "manual_add": {
+            "title": "Manual Add",
+            "type": "boolean"
+          },
+          "mcp_enabled": {
+            "title": "Mcp Enabled",
+            "type": "boolean"
+          },
+          "paused_channels": {
+            "items": {
+              "enum": [
+                "log",
+                "email",
+                "zalo"
+              ],
+              "type": "string"
+            },
+            "title": "Paused Channels",
+            "type": "array"
+          },
+          "zalo_configured": {
+            "title": "Zalo Configured",
+            "type": "boolean"
+          },
+          "zalo_webhook": {
+            "title": "Zalo Webhook",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "daily_budget_usd",
+          "daily_token_limit",
+          "daily_request_limit",
+          "email_callbacks",
+          "email_configured",
+          "zalo_configured",
+          "external_api",
+          "mcp_enabled",
+          "enabled_channels",
+          "paused_channels",
+          "can_edit",
+          "history_available",
+          "zalo_webhook",
+          "manual_add"
+        ],
+        "title": "IntegrationState",
         "type": "object"
       },
       "IntelligenceDocument": {
@@ -1840,6 +1996,256 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/activity": {
+      "get": {
+        "description": "Hourly points for 24 hours, otherwise daily points for a rolling UTC window.",
+        "operationId": "getAdminActivity",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 30,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityBucket"
+                  },
+                  "title": "Response Getadminactivity",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Activity"
+      }
+    },
+    "/api/v1/admin/integrations": {
+      "get": {
+        "operationId": "getAdminIntegrations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Integrations"
+      }
+    },
+    "/api/v1/admin/integrations/{channel}": {
+      "put": {
+        "description": "Limit future notification jobs without modifying credentials or the deployment allowlist.",
+        "operationId": "setChannelPause",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "enum": [
+                "log",
+                "email",
+                "zalo"
+              ],
+              "title": "Channel",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelPause"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Set Channel Pause"
+      }
+    },
     "/api/v1/chat/query": {
       "post": {
         "description": "Return JSON by default. Request text/event-stream for meta, token and done/error events.",

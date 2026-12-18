@@ -19,13 +19,16 @@ import type {
 } from 'msw';
 
 import type {
+  ActivityBucket,
   BrowseDetail,
   BrowsePage,
   BrowseQuery,
+  ChannelPause,
   ChatQueryRequest,
   ChatResponse,
   DigestView,
   FeedbackRequest,
+  IntegrationState,
   LLMStatus,
   LLMUsageSummary,
   ManualAddRequest,
@@ -41,6 +44,12 @@ import type {
   UserPreferences
 } from './generated';
 
+
+export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({attempts: faker.number.int(), cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), start: faker.date.past().toISOString().slice(0, 19) + 'Z', tokens: faker.number.int()})))
+
+export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
+
+export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getChatQueryResponseMock = (overrideResponse: Partial<Extract<ChatResponse, object>> = {}): ChatResponse => ({answer: faker.string.alpha({length: {min: 10, max: 20}}), citations: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), title: faker.string.alpha({length: {min: 10, max: 20}}), url: faker.string.alpha({length: {min: 10, max: 20}})})), undefined]), confidence: faker.number.float({min: 0, max: 1, fractionDigits: 2}), conversation_id: faker.string.alpha({length: {min: 10, max: 20}}), grounded: faker.datatype.boolean(), ...overrideResponse})
 
@@ -100,6 +109,42 @@ export const getGetStatisticsResponseMock = (overrideResponse: Partial<Extract<R
         [faker.string.alphanumeric(5)]: faker.number.int()
       }, undefined]), last_updated: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), total_items: faker.number.int(), ...overrideResponse})
 
+
+export const getGetAdminActivityMockHandler = (overrideResponse?: ActivityBucket[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ActivityBucket[]> | ActivityBucket[]), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/admin/activity', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetAdminActivityResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetAdminIntegrationsMockHandler = (overrideResponse?: IntegrationState | ((info: Parameters<HttpResponseResolver>[0]) => Promise<IntegrationState> | IntegrationState), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/admin/integrations', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetAdminIntegrationsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetChannelPauseMockHandler = (overrideResponse?: IntegrationState | ((info: Parameters<HttpResponseResolver<{ channel: string }, ChannelPause>>[0]) => Promise<IntegrationState> | IntegrationState), options?: RequestHandlerOptions) => {
+  return http.put<{ channel: string }, ChannelPause>('*/api/v1/admin/integrations/:channel', async (info: Parameters<HttpResponseResolver<{ channel: string }, ChannelPause>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetChannelPauseResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 
 export const getChatQueryMockHandler = (overrideResponse?: ChatResponse | ((info: Parameters<HttpResponseResolver<PathParams, ChatQueryRequest>>[0]) => Promise<ChatResponse> | ChatResponse), options?: RequestHandlerOptions) => {
   return http.post<PathParams, ChatQueryRequest>('*/api/v1/chat/query', async (info: Parameters<HttpResponseResolver<PathParams, ChatQueryRequest>>[0]) => {
@@ -365,6 +410,9 @@ export const getGetStatisticsMockHandler = (overrideResponse?: RepositoryStatist
   }, options)
 }
 export const getAIRadarMock = () => [
+  getGetAdminActivityMockHandler(),
+  getGetAdminIntegrationsMockHandler(),
+  getSetChannelPauseMockHandler(),
   getChatQueryMockHandler(),
   getGetDigestMockHandler(),
   getGetDigestHistoryMockHandler(),

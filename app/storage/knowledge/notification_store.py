@@ -49,6 +49,20 @@ class NotificationStatusStore:
         finally:
             conn.close()
 
+    def paused_channels(self) -> set[ChannelName]:
+        with self.connection() as conn:
+            return {row[0] for row in conn.execute("SELECT channel FROM notification_pauses")}
+
+    def set_paused(self, channel: ChannelName, paused: bool) -> None:
+        """A pause can only narrow the channels explicitly selected by the operator."""
+        if channel not in self.policy.enabled_channels:
+            raise ValueError("Channel disabled")
+        with self.connection(write=True) as conn:
+            if paused:
+                conn.execute("INSERT OR IGNORE INTO notification_pauses VALUES (?)", (channel,))
+            else:
+                conn.execute("DELETE FROM notification_pauses WHERE channel=?", (channel,))
+
     def claim(
         self,
         notification_id: str,

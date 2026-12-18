@@ -15,6 +15,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.config import WebConfig
 from app.api.security import CallbackPrivacy, SecurityBoundary
+from app.api.v1.admin import IntegrationConfig
+from app.api.v1.admin import router as admin_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.feedback import router as feedback_router
 from app.api.v1.llm import router as llm_router
@@ -52,6 +54,8 @@ class WebServices:
     llm_usage: Callable[[int], dict[str, Any]] | None = None
     notifications: NotificationStatusStore | None = None
     zalo: ZaloWebhookHandler | None = None
+    integrations: IntegrationConfig | None = None
+    llm_activity: Callable[[int], list[dict[str, Any]]] | None = None
 
 
 def create_app(
@@ -85,6 +89,11 @@ def create_app(
         redoc_url=None,
     )
     app.state.services = services
+    app.state.admin_writes = bool(config.username)
+    app.include_router(
+        admin_router,
+        responses={code: {"model": ApiError} for code in (401, 403, 409, 422, 503)},
+    )
     app.include_router(zalo_router, include_in_schema=False)
     app.include_router(
         notifications_router,

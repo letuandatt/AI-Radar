@@ -9,10 +9,12 @@ import {
 } from '@faker-js/faker';
 
 import type {
+  ActivityBucket,
   BrowseDetail,
   BrowsePage,
   ChatResponse,
   DigestView,
+  IntegrationState,
   LLMStatus,
   LLMUsageSummary,
   ManualAddResult,
@@ -26,6 +28,12 @@ import type {
   UserPreferences
 } from './generated';
 
+
+export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({attempts: faker.number.int(), cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), start: faker.date.past().toISOString().slice(0, 19) + 'Z', tokens: faker.number.int()})))
+
+export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
+
+export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getChatQueryResponseMock = (overrideResponse: Partial<Extract<ChatResponse, object>> = {}): ChatResponse => ({answer: faker.string.alpha({length: {min: 10, max: 20}}), citations: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), title: faker.string.alpha({length: {min: 10, max: 20}}), url: faker.string.alpha({length: {min: 10, max: 20}})})), undefined]), confidence: faker.number.float({min: 0, max: 1, fractionDigits: 2}), conversation_id: faker.string.alpha({length: {min: 10, max: 20}}), grounded: faker.datatype.boolean(), ...overrideResponse})
 
