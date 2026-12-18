@@ -19,13 +19,16 @@ import type {
   LLMUsageSummary,
   ManualAddResult,
   NotificationDeliveryView,
+  RegisterAccount202,
   RepositoryStatistics,
   RetrievalResponse,
+  SessionView,
   SourceHealth,
   Status,
   UISchema,
   UserFeedback,
-  UserPreferences
+  UserPreferences,
+  VerifyEmail201
 } from './generated';
 
 
@@ -34,6 +37,18 @@ export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.fr
 export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
+
+export const getLoginAccountResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
+
+export const getRegisterAccountResponseMock = (): RegisterAccount202 => ({
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      })
+
+export const getGetWebSessionResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
+
+export const getVerifyEmailResponseMock = (): VerifyEmail201 => ({
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      })
 
 export const getChatQueryResponseMock = (overrideResponse: Partial<Extract<ChatResponse, object>> = {}): ChatResponse => ({answer: faker.string.alpha({length: {min: 10, max: 20}}), citations: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), title: faker.string.alpha({length: {min: 10, max: 20}}), url: faker.string.alpha({length: {min: 10, max: 20}})})), undefined]), confidence: faker.number.float({min: 0, max: 1, fractionDigits: 2}), conversation_id: faker.string.alpha({length: {min: 10, max: 20}}), grounded: faker.datatype.boolean(), ...overrideResponse})
 

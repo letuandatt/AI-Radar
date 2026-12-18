@@ -1,11 +1,13 @@
 """Authentication contracts. Account routes are opened by the HTTP boundary."""
 
+import sqlite3
 import unicodedata
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+from app.api.account_boundary import AccountBoundary
 from app.services.email.models import normalize_email
 from app.services.identity.limits import Limited
 from app.services.identity.registration import Registration
@@ -72,3 +74,91 @@ def verify_email(request: Request, body: Verify) -> dict[str, str]:
     ):
         raise HTTPException(400, "Invalid or expired link")
     return {"detail": "Account created"}
+
+
+class Login(Address, Password):
+    """Credentials never appear in the response."""
+
+
+class Viewer(BaseModel):
+    id: str
+    display_name: str
+    role: Literal["user", "admin"]
+    permissions: list[str]
+
+
+class SessionView(BaseModel):
+    viewer: Viewer | None
+    csrf_token: str
+    registration_enabled: bool
+    recovery_enabled: bool = False
+
+
+def present(request: Request, response: Response, row: sqlite3.Row | None, raw: str) -> SessionView:
+    boundary: AccountBoundary = request.app.state.accounts
+    return SessionView(
+        viewer=Viewer(**dict(row), permissions=[]) if row else None,
+        csrf_token=boundary.token(raw, guest=False)
+        if row
+        else boundary.issue_guest(request, response),
+        registration_enabled=request.app.state.registration.sender is not None,
+    )
+
+
+@router.get(
+    "/session",
+    operation_id="getWebSession",
+    response_model=SessionView,
+    responses={204: {"description": "Legacy web mode"}},
+)
+def session(request: Request, response: Response) -> SessionView | Response:
+    boundary: AccountBoundary | None = request.app.state.accounts
+    if not boundary:
+        return Response(status_code=204)
+    return present(
+        request, response, request.state.viewer, request.cookies.get(boundary.cookie, "")
+    )
+
+
+@router.post("/login", operation_id="loginAccount")
+def login(request: Request, body: Login, response: Response) -> SessionView:
+    boundary: AccountBoundary = request.app.state.accounts
+    try:
+        raw = boundary.sessions.login(
+            body.email,
+            body.password.get_secret_value(),
+            client_ip(request),
+            request.cookies.get(boundary.cookie, ""),
+        )
+    except Limited as exc:
+        raise too_many(exc) from None
+    if not raw:
+        raise HTTPException(401, "Invalid credentials")
+    row = boundary.sessions.current(raw)
+    if not row:
+        raise HTTPException(401, "Session unavailable")
+    boundary.set(response, boundary.cookie, raw)
+    boundary.clear(response, boundary.guest)
+    return present(request, response, row, raw)
+
+
+def revoke(request: Request, all_devices: bool) -> Response:
+    boundary: AccountBoundary = request.app.state.accounts
+    found = boundary.sessions.logout(
+        request.cookies.get(boundary.cookie, ""), all_devices=all_devices
+    )
+    if not found and all_devices:
+        raise HTTPException(401, "Session required")
+    response = Response(status_code=204)
+    boundary.clear(response, boundary.cookie)
+    return response
+
+
+@router.post("/logout", operation_id="logoutAccount", status_code=204)
+def logout(request: Request, body: Empty) -> Response:
+    return revoke(request, False)
+
+
+@router.post("/logout-all", operation_id="logoutAllSessions", status_code=204)
+def logout_all(request: Request, body: Empty) -> Response:
+    return revoke(request, True)
