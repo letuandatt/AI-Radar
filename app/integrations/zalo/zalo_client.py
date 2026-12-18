@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from app.integrations.email.brevo_client import retry_delay
+from app.integrations.retry import retry_delay
 
 from .credentials import ZaloCredentials, valid_id
 from .webhook import MAX_BYTES, json_object
