@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, Check, Eye, EyeOff, Mail, Radio } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  loginAccount, logoutAccount, logoutAllSessions, registerAccount, verifyEmail, type SessionView,
+  useGetMyQuota, loginAccount, logoutAccount, logoutAllSessions, registerAccount, verifyEmail, type SessionView,
 } from '../../api/generated';
 import { ApiError } from '../../api/http';
 
@@ -25,6 +25,12 @@ function Cover({ title, accent, intro, children }: {
   </section>;
 }
 
+function ChatBalance() {
+  const { data } = useGetMyQuota({ query: { retry: false, staleTime: 0, refetchOnWindowFocus: true } });
+  if (!data) return null;
+  return <p>{data.limit ? 'Ask AI · ' + data.used + ' of ' + data.limit + ' questions used today. Resets at 00:00 UTC.' : 'Ask AI is disabled.'}</p>;
+}
+
 export function Account({ session, onLogout }: { session: SessionView; onLogout(): void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -38,11 +44,14 @@ export function Account({ session, onLogout }: { session: SessionView; onLogout(
     } catch { setFailed(true); setBusy(false); }
   }
   return <Cover title="Your space." accent="Your pace"
-    intro="Account preview. The feed and dashboard are unavailable while we set up access for each role.">
+    intro="Return to the feed or manage your session here.">
     {viewer ? <>
       <span className="eyebrow"><Check size={16} /> SIGNED IN</span>
       <h2>{viewer.display_name}</h2>
       <p>{viewer.role === 'admin' ? 'Administrator' : 'Reader'}</p>
+      {viewer.permissions.includes('chat.ask') && <ChatBalance />}
+      {viewer.permissions.includes('monitoring.read') && <Link className="text-link" to="/admin">Open dashboard →</Link>}
+      <Link className="text-link" to="/">Back to the feed</Link>
       <button className="pill-button" disabled={busy} onClick={() => void leave(false)}>Sign out</button>
       <button className="text-link" disabled={busy} onClick={() => void leave(true)}>Sign out everywhere</button>
       {failed && <p role="alert">Couldn’t confirm sign-out. Check your connection and try again.</p>}
@@ -89,7 +98,8 @@ export function Entry({ kind, enabled, token, onLogin, refresh }: {
         const result = await loginAccount({ email: field('email'), password });
         onLogin(result);
         const next = new URLSearchParams(search).get('next');
-        navigate(next === '/settings' || next === '/' ? next : '/settings', { replace: true });
+        const safe = next && /^\/(?:settings|knowledge\/[a-zA-Z0-9_-]{1,128})?$/.test(next);
+        navigate(safe ? next : '/settings', { replace: true });
       } else if (verify) {
         await verifyEmail({ token, display_name: field('name'), password });
         navigate('/login', { replace: true, state: { verified: true } });

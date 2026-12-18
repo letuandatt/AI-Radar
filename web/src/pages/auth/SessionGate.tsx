@@ -1,3 +1,4 @@
+import { Identity } from '../../identity';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -118,6 +119,12 @@ export function SessionGate({ children, verification = '' }: {
     <button className="pill-button" onClick={() => void load()}>Try again</button>
   </section>;
 
+  if (/^\/admin(?:\/|$)/i.test(pathname) && !state.viewer?.permissions.includes('monitoring.read')) {
+    return <Navigate replace to={state.viewer ? '/settings' : '/login'} />;
+  }
+  if (!/^\/(login|register|verify-email|settings)\/?$/i.test(pathname)) {
+    return <Identity.Provider value={state} key={state.viewer?.id ?? 'guest'}>{children}</Identity.Provider>;
+  }
   const entry = (kind: 'login' | 'register' | 'verify') =>
     state.viewer ? <Navigate replace to="/settings" /> :
     <Entry key={kind} kind={kind} enabled={state.registration_enabled} token={token.current}

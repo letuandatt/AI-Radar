@@ -34,6 +34,7 @@ class WebConfig(BaseSettings):
     auth_mode: Literal["legacy", "accounts"] = "legacy"
     public_origin: str = ""
     csrf_secret: SecretStr = SecretStr("")
+    chat_daily_limit: int = Field(default=20, ge=0, le=1000000)
     public_sources: list[PublicSource] = Field(default_factory=list, max_length=100)
     registration_enabled: bool = False
     username: str = ""

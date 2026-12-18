@@ -8,6 +8,7 @@ and circuit breaker behavior.
 import json
 import sqlite3
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -301,7 +302,12 @@ class SQLiteKnowledgeStore:
     # Public API
     # ------------------------------------------------------------------
 
-    def save_objects(self, objects: list[KnowledgeObject]) -> SaveResult:
+    def save_objects(
+        self,
+        objects: list[KnowledgeObject],
+        *,
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> SaveResult:
         """Persist KnowledgeObjects with idempotent semantics.
 
         Rules:
@@ -312,7 +318,11 @@ class SQLiteKnowledgeStore:
         self._check_circuit()
 
         try:
-            result = self._save_objects_with_retry(objects)
+            result = (
+                self._save_objects_with_retry(objects, guard)
+                if guard
+                else self._save_objects_with_retry(objects)
+            )
         except sqlite3.OperationalError:
             self._circuit_breaker.record_failure()
             raise
@@ -2037,11 +2047,23 @@ class SQLiteKnowledgeStore:
     @retry_on_transient_error(
         exceptions=(sqlite3.OperationalError,),
     )
-    def _save_objects_with_retry(self, objects: list[KnowledgeObject]) -> SaveResult:
+    def _save_objects_with_retry(
+        self,
+        objects: list[KnowledgeObject],
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> SaveResult:
         """Retry wrapper around the atomic save operation."""
-        return self._save_objects_atomic(objects)
+        return (
+            self._save_objects_atomic(objects, guard)
+            if guard
+            else self._save_objects_atomic(objects)
+        )
 
-    def _save_objects_atomic(self, objects: list[KnowledgeObject]) -> SaveResult:
+    def _save_objects_atomic(
+        self,
+        objects: list[KnowledgeObject],
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> SaveResult:
         """Run save_objects as one serialized transaction."""
         created = 0
         updated = 0
@@ -2051,6 +2073,9 @@ class SQLiteKnowledgeStore:
             conn = self._conn_manager.get_connection()
 
             with conn:
+                if guard:
+                    conn.execute("BEGIN IMMEDIATE")
+                    guard(conn)
                 for obj in objects:
                     existing = self._find_existing_identity(
                         conn=conn,

@@ -20,7 +20,9 @@ class Sessions:
 
     @staticmethod
     def read(db: sqlite3.Connection, raw: str, now: int) -> sqlite3.Row | None:
-        row: sqlite3.Row | None = db.execute(
+        cursor = db.cursor()
+        cursor.row_factory = sqlite3.Row
+        row: sqlite3.Row | None = cursor.execute(
             """SELECT a.id,a.role,a.display_name,a.auth_version FROM web_sessions s
             JOIN accounts a ON a.id=s.account_id JOIN identity_state i ON i.id=1
             WHERE s.token_hash=? AND a.status='active' AND s.revoked_at IS NULL

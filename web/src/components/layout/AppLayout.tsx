@@ -1,3 +1,4 @@
+import { useAccess } from '../../identity';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { ArrowLeft, Moon, Radio, SlidersHorizontal, Sun } from 'lucide-react';
 import { useEffect, useRef } from 'react';
@@ -61,7 +62,8 @@ export function Header({ admin = false, accounts = false }: { admin?: boolean; a
 }
 
 export function AppLayout({ accounts = false }: { accounts?: boolean } = {}) {
-  const admin = Boolean(useMatch('/admin/*')) && !accounts;
+  const { can } = useAccess();
+  const admin = Boolean(useMatch('/admin/*')) && !accounts && can('monitoring.read');
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
 
@@ -98,7 +100,7 @@ export function AppLayout({ accounts = false }: { accounts?: boolean } = {}) {
           <span>Made for the curious.</span>
         </footer>
       </div>
-      {!admin && !accounts && <ChatWidget />}
+      {!admin && !accounts && can('chat.ask') && <ChatWidget />}
     </>
   );
 }

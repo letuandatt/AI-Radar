@@ -103,6 +103,7 @@ def create_app(
         if not identity:
             raise RuntimeError("Accounts require an initialized database")
         identity.check_mode(True)
+        identity.prepare_quota()
         if config.registration_enabled and not registration_sender:
             raise RuntimeError("Registration requires an injected test mailbox in this preview")
         key = config.csrf_secret.get_secret_value().encode()

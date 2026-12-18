@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from app.config.qa import QAConfig
 from app.core.logger import get_logger
-from app.models.read_scope import ReadScope, scoped
+from app.models.read_scope import ReadScope, public_link, scoped
 from app.services.qa.models import (
     ChatCitation,
     ChatResponse,
@@ -100,6 +100,16 @@ class ChatService:
         if scope is not None:
             self.validate_context(context_knowledge_id, scope=scope)
         answer = self._qa.ask(query, context_knowledge_id=context_knowledge_id, **scoped(scope))
+        if scope is not None:
+            for source in answer.citations:
+                live = self._access.get_knowledge_item(source.knowledge_id)
+                if (
+                    live is None
+                    or not scope.allows(live.source_type, live.source_name)
+                    or live.title != source.title
+                    or public_link(live.source_url or "") != source.source_url
+                ):
+                    raise QANotFoundError("Citation unavailable")
         return self._to_response(cid, answer)
 
     def stream(

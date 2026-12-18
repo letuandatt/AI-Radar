@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import sqlite3
+from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
@@ -71,7 +73,12 @@ class ManualAddService:
             importance="unchanged",
         )
 
-    async def add(self, request: ManualAddRequest) -> ManualAddResult:
+    async def add(
+        self,
+        request: ManualAddRequest,
+        *,
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> ManualAddResult:
         """Fetch, extract, persist, analyze and score; public errors contain no upstream text."""
         if self._lock.locked():
             raise ManualAddError(409, "Another article is being added; try again shortly")
@@ -119,8 +126,15 @@ class ManualAddService:
                 ) from error
             logger.info("Manual add %s: saving repository and indexes", identity)
             try:
-                saved = await asyncio.to_thread(self._app.save_objects, [obj])
+                saved = (
+                    await asyncio.to_thread(self._app.save_objects, [obj], guard=guard)
+                    if guard
+                    else await asyncio.to_thread(self._app.save_objects, [obj])
+                )
+
                 indexed = saved.is_fully_consistent
+            except ManualAddError:
+                raise
             except Exception as error:
                 # A write may have committed before a later operation failed.
                 if await asyncio.to_thread(self._app.get_knowledge_object, identity) is None:

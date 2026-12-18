@@ -9,7 +9,9 @@ Implements graceful degradation:
 - BM25 update is retried 2x — warns and continues on failure
 """
 
+import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.core.logger import get_logger
@@ -121,7 +123,12 @@ class ApplicationService:
     # Write Operations
     # ------------------------------------------------------------------
 
-    def save_objects(self, objects: list[KnowledgeObject]) -> ApplicationSaveResult:
+    def save_objects(
+        self,
+        objects: list[KnowledgeObject],
+        *,
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> ApplicationSaveResult:
         """Save KnowledgeObjects to all three storage layers.
 
         Strategy:
@@ -152,15 +159,26 @@ class ApplicationService:
         # Track pending writes for graceful shutdown (REL-001)
         self._lifecycle_service.track_write_start()
         try:
-            return self._save_objects_internal(objects)
+            return (
+                self._save_objects_internal(objects, guard)
+                if guard
+                else self._save_objects_internal(objects)
+            )
         finally:
             self._lifecycle_service.track_write_end()
 
-    def _save_objects_internal(self, objects: list[KnowledgeObject]) -> ApplicationSaveResult:
+    def _save_objects_internal(
+        self,
+        objects: list[KnowledgeObject],
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> ApplicationSaveResult:
         """Internal implementation of save_objects."""
 
         # Step 1: Save to SQLite (source of truth)
-        sqlite_result = self._initializer.sqlite_store.save_objects(objects)
+        store = self._initializer.sqlite_store
+        sqlite_result = (
+            store.save_objects(objects, guard=guard) if guard else store.save_objects(objects)
+        )
         logger.info(
             "SQLite save: %d created, %d updated, %d skipped",
             sqlite_result.created,

@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from app.api.dependencies import limit_search, principal, read_scope
+from app.api.dependencies import limit_search, principal, read_scope, write_guard
 from app.api.v1.models import DigestView, SchemaField, SearchRequest, Status, UISchema
 from app.models.read_scope import ReadScope, public_link, scoped
 from app.services.identity.reviews import reviewed
@@ -80,7 +80,17 @@ async def add_knowledge(request: Request, body: ManualAddRequest):
     if service is None:
         raise HTTPException(503, "Manual add is unavailable in this runtime")
     try:
-        return await service.add(body)
+        guard = write_guard(request, "knowledge.add")
+        if guard is None:
+            return await service.add(body)
+
+        def check(db):
+            try:
+                guard(db)
+            except HTTPException as exc:
+                raise ManualAddError(exc.status_code, "Session unavailable") from exc
+
+        return await service.add(body, guard=check)
     except ManualAddError as error:
         raise HTTPException(error.status, str(error)) from error
 

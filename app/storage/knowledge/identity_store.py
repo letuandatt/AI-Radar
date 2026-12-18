@@ -103,3 +103,11 @@ class IdentityStore:
             db.execute("UPDATE identity_state SET owner_id=? WHERE id=1", (uid,))
             self.audit(db, now, "bootstrap", uid)
             return uid
+
+    def prepare_quota(self) -> None:
+        """Additive for existing A1 databases. No schema work on read requests."""
+        with self.connection(write=True) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS chat_quota(
+                account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                utc_day INTEGER NOT NULL,used INTEGER NOT NULL CHECK(used>=0),
+                PRIMARY KEY(account_id,utc_day))""")

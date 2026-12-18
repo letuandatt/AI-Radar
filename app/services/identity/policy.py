@@ -31,6 +31,7 @@ POLICY = {
     ("GET", "/knowledge/{item_id}/feedback"): "feedback.self",
     ("PUT", "/knowledge/{item_id}/feedback"): "feedback.self",
     ("GET", "/feedback/preferences"): "feedback.self",
+    ("GET", "/me/quota"): "chat.ask",
     ("POST", "/chat/query"): "chat.ask",
     ("POST", "/knowledge"): "knowledge.add",
     ("GET", "/statistics"): "operations.read",
@@ -43,7 +44,6 @@ POLICY = {
     ("GET", "/admin/integrations"): "integrations.read",
     ("PUT", "/admin/integrations/{channel}"): "integrations.write",
 }
-PENDING = {"chat.ask"}
 
 
 @dataclass(frozen=True)
@@ -54,4 +54,4 @@ class Principal:
 
     @property
     def permissions(self) -> frozenset[str]:
-        return GRANTS[self.role] - PENDING
+        return GRANTS[self.role]

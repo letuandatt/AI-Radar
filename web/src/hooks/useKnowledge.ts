@@ -1,3 +1,4 @@
+import { useAccess } from '../identity';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 
@@ -140,6 +141,7 @@ export function writeState(state: FilterState): URLSearchParams {
 
 /** Cache server data by applied filters. Paging ranked results does not repeat retrieval. */
 export function useKnowledge() {
+  const { can } = useAccess();
   const [params, setParams] = useSearchParams();
   const state = readState(params);
   const validation = validate(state);
@@ -171,7 +173,7 @@ export function useKnowledge() {
       if (searching) {
         const result = await searchKnowledge({
           query: state.q.trim(),
-          method: 'hybrid',
+          method: can('search.semantic') ? 'hybrid' : 'keyword',
           top_k: 50,
           filters,
         }, { signal });

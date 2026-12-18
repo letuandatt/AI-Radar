@@ -98,6 +98,14 @@ class AccountBoundary:
         if required and required not in actor.permissions:
             return denied(403 if viewer else 401)
         if request.method == "GET":
+            # An old tab must not read a different account using the new cookie.
+            proof = request.headers.get("x-csrf-token")
+            if proof and not auth:
+                nonce = raw if viewer else request.cookies.get(self.guest, "")
+                if not nonce or not hmac.compare_digest(
+                    proof.encode(), self.token(nonce, guest=not viewer).encode()
+                ):
+                    return denied(401)
             return None
         if request.headers.getlist("origin") != [self.origin]:
             return denied(403)

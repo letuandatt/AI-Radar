@@ -113,6 +113,8 @@ export function Loading({ detail = false }: { detail?: boolean }) {
 export function errorText(error: unknown): string {
   const status = (error as { status?: number } | null)?.status;
 
+  if (status === 429) return 'Too many searches. Please wait a minute and try again.';
+  if (status === 403) return 'This action is unavailable for your account.';
   if (status === 401) {
     return 'Please sign in through the local API, then try again.';
   }

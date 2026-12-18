@@ -11,11 +11,13 @@ export function authPreview() {
   const empty = () => new HttpResponse(null, { status: 204 });
   const end = () => { viewer = null; return empty(); };
   return [
+    http.get('*/api/v1/knowledge/facets', () => HttpResponse.json([{ source_type: 'rss', source_name: 'arXiv' }])),
+    http.get('*/api/v1/me/quota', () => HttpResponse.json({ used: 0, limit: 20, reset_at: '2026-12-19T00:00:00Z' })),
     http.get('*/api/v1/auth/session', () => HttpResponse.json(view())),
     http.post('*/api/v1/auth/login', async ({ request }) => {
       const { email } = await request.json() as { email: string };
       if (email === 'disabled@example.org') return new HttpResponse(null, { status: 401 });
-      viewer = { id: 'preview', display_name: 'Sample reader', role: 'user', permissions: [] };
+      viewer = { id: 'preview', display_name: 'Sample reader', role: 'user', permissions: ['search.semantic', 'feedback.self', 'chat.ask'] };
       return HttpResponse.json(view());
     }),
     http.post('*/api/v1/auth/register', () => HttpResponse.json({}, { status: 202 })),
