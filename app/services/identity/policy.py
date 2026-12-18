@@ -43,7 +43,7 @@ POLICY = {
     ("GET", "/admin/integrations"): "integrations.read",
     ("PUT", "/admin/integrations/{channel}"): "integrations.write",
 }
-PENDING = {"feedback.self", "chat.ask"}
+PENDING = {"chat.ask"}
 
 
 @dataclass(frozen=True)

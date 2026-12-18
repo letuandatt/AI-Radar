@@ -1493,6 +1493,15 @@ class SQLiteKnowledgeStore:
                 "trends": [json.loads(row[0]) for row in trends],
             }
 
+    @staticmethod
+    def _personal_feedback(conn: sqlite3.Connection) -> bool:
+        return bool(
+            conn.execute("SELECT 1 FROM sqlite_master WHERE name='identity_state'").fetchone()
+            and conn.execute(
+                "SELECT 1 FROM identity_state WHERE activated_at IS NOT NULL"
+            ).fetchone()
+        )
+
     def save_importance_scores(self, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Save atomically using the latest feedback, even if it changed during scoring."""
         self._check_circuit()
@@ -1501,6 +1510,7 @@ class SQLiteKnowledgeStore:
         persisted = []
         with self._op_lock, self._conn_manager.get_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            personal = self._personal_feedback(conn)
             for record in records:
                 identity = record["knowledge_id"]
                 if not conn.execute(
@@ -1515,9 +1525,13 @@ class SQLiteKnowledgeStore:
                     record["computed_at"]
                 ):
                     raise ValueError("Cannot overwrite a newer importance score")
-                feedback = conn.execute(
-                    "SELECT rating FROM user_feedback WHERE knowledge_id = ?", (identity,)
-                ).fetchone()
+                feedback = (
+                    None
+                    if personal
+                    else conn.execute(
+                        "SELECT rating FROM user_feedback WHERE knowledge_id = ?", (identity,)
+                    ).fetchone()
+                )
                 record = self._apply_feedback(record, feedback[0] if feedback else None)
                 conn.execute(
                     """
@@ -1585,6 +1599,8 @@ class SQLiteKnowledgeStore:
         adjusted_importance(0.5, rating)
         with self._op_lock, self._conn_manager.get_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if self._personal_feedback(conn):
+                raise RuntimeError("Account feedback required")
             current = self._read_user_feedback(conn, knowledge_id)
             if current["rating"] == rating:
                 return current

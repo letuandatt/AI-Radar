@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.api.config import WebConfig
 from app.models.read_scope import ReadScope
 from app.services.email.models import normalize_email
+from app.services.feedback.migration import migrate
 from app.services.identity.credentials import hash_password
 from app.services.identity.reviews import approve, snapshot
 from app.storage.knowledge.identity_store import IdentityStore
@@ -48,7 +49,28 @@ def review() -> int:
     return 0
 
 
+def transfer() -> int:
+    parser = argparse.ArgumentParser(description="Stop the web server and all writers first.")
+    parser.add_argument("--owner-id", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--backup", type=Path, help="New private SQLite backup path")
+    args = parser.parse_args(sys.argv[2:])
+    try:
+        report = migrate(IdentityStore(Location().sqlite_path), args.owner_id, backup=args.backup)
+        print(report)
+        return int(bool(report.missing or report.invalid))
+    except Exception:
+        print(
+            "Migration failed. Verify owner, run --dry-run and use a new backup path.",
+            file=sys.stderr,
+        )
+        return 1
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["migrate-feedback"]:
+        return transfer()
     if sys.argv[1:2] == ["review-digest"] and sys.stdin.isatty():
         return review()
     if sys.argv[1:] != ["bootstrap-admin"] or not sys.stdin.isatty():
