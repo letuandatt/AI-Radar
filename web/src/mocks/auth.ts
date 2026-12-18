@@ -1,0 +1,29 @@
+import { http, HttpResponse } from 'msw';
+import type { SessionView } from '../api/generated';
+
+// Opt into the isolated identity preview at /login. Never store submitted credentials.
+export function authPreview() {
+  let viewer: SessionView['viewer'] = null;
+  const view = (): SessionView => ({
+    viewer, registration_enabled: true, recovery_enabled: false,
+    csrf_token: viewer ? 'preview-member' : 'preview-guest',
+  });
+  const empty = () => new HttpResponse(null, { status: 204 });
+  const end = () => { viewer = null; return empty(); };
+  return [
+    http.get('*/api/v1/auth/session', () => HttpResponse.json(view())),
+    http.post('*/api/v1/auth/login', async ({ request }) => {
+      const { email } = await request.json() as { email: string };
+      if (email === 'disabled@example.org') return new HttpResponse(null, { status: 401 });
+      viewer = { id: 'preview', display_name: 'Sample reader', role: 'user', permissions: [] };
+      return HttpResponse.json(view());
+    }),
+    http.post('*/api/v1/auth/register', () => HttpResponse.json({}, { status: 202 })),
+    http.post('*/api/v1/auth/verify-email', async ({ request }) => {
+      const { token } = await request.json() as { token: string };
+      return HttpResponse.json({}, { status: token === 'preview' ? 201 : 400 });
+    }),
+    http.post('*/api/v1/auth/logout', end),
+    http.post('*/api/v1/auth/logout-all', end),
+  ];
+}

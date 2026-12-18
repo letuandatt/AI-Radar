@@ -20,6 +20,7 @@ import type {
 
 import type {
   ActivityBucket,
+  Address,
   BrowseDetail,
   BrowsePage,
   BrowseQuery,
@@ -27,21 +28,27 @@ import type {
   ChatQueryRequest,
   ChatResponse,
   DigestView,
+  Empty,
   FeedbackRequest,
   IntegrationState,
   LLMStatus,
   LLMUsageSummary,
+  Login,
   ManualAddRequest,
   ManualAddResult,
   NotificationDeliveryView,
+  RegisterAccount202,
   RepositoryStatistics,
   RetrievalResponse,
   SearchRequest,
+  SessionView,
   SourceHealth,
   Status,
   UISchema,
   UserFeedback,
-  UserPreferences
+  UserPreferences,
+  Verify,
+  VerifyEmail201
 } from './generated';
 
 
@@ -50,6 +57,18 @@ export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.fr
 export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
+
+export const getLoginAccountResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
+
+export const getRegisterAccountResponseMock = (): RegisterAccount202 => ({
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      })
+
+export const getGetWebSessionResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
+
+export const getVerifyEmailResponseMock = (): VerifyEmail201 => ({
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      })
 
 export const getChatQueryResponseMock = (overrideResponse: Partial<Extract<ChatResponse, object>> = {}): ChatResponse => ({answer: faker.string.alpha({length: {min: 10, max: 20}}), citations: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), title: faker.string.alpha({length: {min: 10, max: 20}}), url: faker.string.alpha({length: {min: 10, max: 20}})})), undefined]), confidence: faker.number.float({min: 0, max: 1, fractionDigits: 2}), conversation_id: faker.string.alpha({length: {min: 10, max: 20}}), grounded: faker.datatype.boolean(), ...overrideResponse})
 
@@ -142,6 +161,74 @@ export const getSetChannelPauseMockHandler = (overrideResponse?: IntegrationStat
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetChannelPauseResponseMock(),
       { status: 200
+      })
+  }, options)
+}
+
+export const getLoginAccountMockHandler = (overrideResponse?: SessionView | ((info: Parameters<HttpResponseResolver<PathParams, Login>>[0]) => Promise<SessionView> | SessionView), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Login>('*/api/v1/auth/login', async (info: Parameters<HttpResponseResolver<PathParams, Login>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getLoginAccountResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getLogoutAccountMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<PathParams, Empty>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Empty>('*/api/v1/auth/logout', async (info: Parameters<HttpResponseResolver<PathParams, Empty>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getLogoutAllSessionsMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<PathParams, Empty>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Empty>('*/api/v1/auth/logout-all', async (info: Parameters<HttpResponseResolver<PathParams, Empty>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getRegisterAccountMockHandler = (overrideResponse?: RegisterAccount202 | ((info: Parameters<HttpResponseResolver<PathParams, Address>>[0]) => Promise<RegisterAccount202> | RegisterAccount202), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Address>('*/api/v1/auth/register', async (info: Parameters<HttpResponseResolver<PathParams, Address>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRegisterAccountResponseMock(),
+      { status: 202
+      })
+  }, options)
+}
+
+export const getGetWebSessionMockHandler = (overrideResponse?: SessionView | void | ((info: Parameters<HttpResponseResolver>[0]) => Promise<SessionView | void> | SessionView | void), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/auth/session', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+  const resolvedBody = overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetWebSessionResponseMock();
+    return resolvedBody === undefined
+      ? new HttpResponse(null, { status: 204 })
+      : HttpResponse.json(resolvedBody, { status: 200 })
+  }, options)
+}
+
+export const getVerifyEmailMockHandler = (overrideResponse?: VerifyEmail201 | ((info: Parameters<HttpResponseResolver<PathParams, Verify>>[0]) => Promise<VerifyEmail201> | VerifyEmail201), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Verify>('*/api/v1/auth/verify-email', async (info: Parameters<HttpResponseResolver<PathParams, Verify>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getVerifyEmailResponseMock(),
+      { status: 201
       })
   }, options)
 }
@@ -413,6 +500,12 @@ export const getAIRadarMock = () => [
   getGetAdminActivityMockHandler(),
   getGetAdminIntegrationsMockHandler(),
   getSetChannelPauseMockHandler(),
+  getLoginAccountMockHandler(),
+  getLogoutAccountMockHandler(),
+  getLogoutAllSessionsMockHandler(),
+  getRegisterAccountMockHandler(),
+  getGetWebSessionMockHandler(),
+  getVerifyEmailMockHandler(),
   getChatQueryMockHandler(),
   getGetDigestMockHandler(),
   getGetDigestHistoryMockHandler(),

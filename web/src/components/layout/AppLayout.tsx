@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { useTheme } from '../../theme';
 import { ChatWidget } from '../chat/ChatWidget';
 
-export function Header({ admin = false }: { admin?: boolean }) {
+export function Header({ admin = false, accounts = false }: { admin?: boolean; accounts?: boolean }) {
   const { theme, toggle } = useTheme();
 
   return (
@@ -17,7 +17,7 @@ export function Header({ admin = false }: { admin?: boolean }) {
         </span>
       </Link>
 
-      {admin ? (
+      {accounts ? null : admin ? (
         <nav aria-label="Admin dashboard">
           <NavLink to="/admin" end>AI monitoring</NavLink>
           <NavLink to="/admin/notifications">Notifications</NavLink>
@@ -60,8 +60,8 @@ export function Header({ admin = false }: { admin?: boolean }) {
   );
 }
 
-export function AppLayout() {
-  const admin = Boolean(useMatch('/admin/*'));
+export function AppLayout({ accounts = false }: { accounts?: boolean } = {}) {
+  const admin = Boolean(useMatch('/admin/*')) && !accounts;
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
 
@@ -77,11 +77,11 @@ export function AppLayout() {
       </a>
 
       <div className="site-shell">
-        <Header admin={admin} />
+        <Header admin={admin} accounts={accounts} />
 
         {import.meta.env.MODE === 'mock' && (
           <div className="demo-notice">
-            {admin ? 'DESIGN PREVIEW · Sample data' : 'DESIGN PREVIEW · Sample articles, not live news'}
+            {admin || accounts ? 'DESIGN PREVIEW · Sample data' : 'DESIGN PREVIEW · Sample articles, not live news'}
           </div>
         )}
 
@@ -98,7 +98,7 @@ export function AppLayout() {
           <span>Made for the curious.</span>
         </footer>
       </div>
-      {!admin && <ChatWidget />}
+      {!admin && !accounts && <ChatWidget />}
     </>
   );
 }

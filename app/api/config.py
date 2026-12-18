@@ -1,7 +1,7 @@
 """Backend-only web settings. Never export this model through HTTP."""
 
 from ipaddress import ip_address
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
@@ -11,12 +11,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class WebConfig(BaseSettings):
     """Local by default; remote binding requires explicit authentication."""
 
-    model_config = SettingsConfigDict(env_prefix="WEB_", env_file=".env.web", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="WEB_", env_file=".env.web", extra="ignore", hide_input_in_errors=True
+    )
     enabled: bool = False
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
     allowed_hosts: list[str] = ["127.0.0.1", "localhost", "[::1]"]
     origins: list[str] = ["http://127.0.0.1:5173", "http://localhost:5173"]
+    auth_mode: Literal["legacy", "accounts"] = "legacy"
+    public_origin: str = ""
+    csrf_secret: SecretStr = SecretStr("")
+    registration_enabled: bool = False
     username: str = ""
     password: SecretStr = SecretStr("")
     docs_enabled: bool = False
@@ -33,10 +39,28 @@ class WebConfig(BaseSettings):
             raise ValueError("WEB_PASSWORD must contain at least 16 characters")
         if not self.allowed_hosts or any("*" in host for host in self.allowed_hosts):
             raise ValueError("Explicit WEB_ALLOWED_HOSTS are required")
-        if self.host != "localhost" and not ip_address(self.host).is_loopback and not password:
+        local = self.host == "localhost" or ip_address(self.host).is_loopback
+        if self.auth_mode == "accounts":
+            origin = urlsplit(self.public_origin)
+            if (
+                not local
+                or password
+                or self.public_origin not in self.origins
+                or origin.hostname not in {"localhost", "127.0.0.1", "::1"}
+                or any(
+                    host not in {"localhost", "127.0.0.1", "[::1]"} for host in self.allowed_hosts
+                )
+                or origin.port == 0
+                or origin.netloc.endswith(":")
+                or len(self.csrf_secret.get_secret_value().strip().encode()) < 32
+            ):
+                raise ValueError("Accounts require loopback, explicit local origin and private key")
+        elif self.registration_enabled:
+            raise ValueError("Registration requires accounts mode")
+        if not local and not password:
             raise ValueError("Non-loopback binding requires authentication and HTTPS termination")
-        for origin in self.origins:
-            parsed = urlsplit(origin)
+        for item in self.origins:
+            parsed = urlsplit(item)
             if (
                 parsed.scheme not in {"http", "https"}
                 or not parsed.hostname
@@ -45,7 +69,7 @@ class WebConfig(BaseSettings):
                 or parsed.path
                 or parsed.query
                 or parsed.fragment
-                or "*" in origin
+                or "*" in item
             ):
                 raise ValueError("Origins must be explicit HTTP(S) origins without paths")
         return self

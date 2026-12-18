@@ -340,3 +340,45 @@ và khả năng chống gửi trùng tại đối tác. Không tự theo redirec
 Dùng `request_validated` để nhận dữ liệu đúng schema cùng mã yêu cầu, mã HTTP,
 số lần thử và thời gian. `request_json` chỉ lấy dữ liệu. Khi POST có trạng thái
 `unknown`, đối soát với đối tác trước khi gửi lại. Không suy ra thất bại từ timeout.
+
+### Local accounts preview (0.8.0 development)
+
+The browser first reads `GET /api/v1/auth/session`. A 204 selects the legacy
+reader and its existing Basic authentication policy. A 200 selects the account
+preview. Check the viewer, CSRF proof and feature flags before rendering.
+Failures must not open the legacy app. All existing business endpoints, even
+health and admin reads, are denied in accounts mode until explicitly authorized.
+Signed webhooks and unsubscribe callbacks retain their separate authentication.
+
+For local use, first run `python -m scripts.manage_accounts bootstrap-admin`
+at the project root in a private terminal. Confirm the same SQLITE_PATH as
+the web runtime. Record the printed owner UUID for later feedback migration.
+Set WEB_AUTH_MODE=accounts in the backend .env.web, leave WEB_USERNAME and
+WEB_PASSWORD empty, and use WEB_PUBLIC_ORIGIN=http://127.0.0.1:5173 with the
+same entry in WEB_ORIGINS. Generate a private WEB_CSRF_SECRET locally with
+`python -c "import secrets; print(secrets.token_urlsafe(32))"`. Keep it out
+of version control. Restart the web service and visit /login through the Vite
+proxy using that exact host and port. HTTP is for loopback development only.
+There is no trust in arbitrary forwarded headers.
+
+| Path under /api/v1/auth | Request | Success |
+| --- | --- | --- |
+| GET /session | No parameters | 200 with viewer or null and CSRF proof, 204 in legacy |
+| POST /login | email, password | 200 with rotated cookie and proof |
+| POST /logout | Empty JSON object | 204 for this device |
+| POST /logout-all | Empty JSON object | 204 for all sessions |
+| POST /register | email | 202 with a generic message |
+| POST /verify-email | token, display_name, password | 201, then sign in |
+
+Every POST requires the exact Origin, application/json and X-CSRF-Token from
+the current session response. Never log cookies or include proof in URLs.
+The guest proof lasts ten minutes. Sessions expire after 30 minutes idle or
+12 hours absolute. Session polling does not extend either deadline.
+On 401 or 403 refresh the session without replaying the POST. Honor Retry-After
+on 429. No business permissions are issued during this preview.
+
+Registration is disabled by default. Only isolated tests may pass an injected
+mailbox with WEB_REGISTRATION_ENABLED=true. No real email is sent. For a visual
+preview, run `npm --prefix web run dev:mock` and open /login directly. Use
+fictional inputs only. Open /verify-email#token=preview to exercise the demo
+confirmation. The ordinary mock reader remains available by opening / directly.

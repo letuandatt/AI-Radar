@@ -1,0 +1,41 @@
+.auth-sheet, .auth-wait {
+  min-height: 65vh;
+  display: grid;
+  align-content: center;
+  margin: 0 auto;
+  max-width: 960px;
+  padding: 60px 0;
+}
+.auth-sheet { grid-template-columns: 1fr minmax(350px, 420px); gap: 9%; align-items: center; }
+.auth-intro h1 { font-size: clamp(58px, 6.6vw, 98px); line-height: .96; letter-spacing: -.065em; margin: 32px 0; }
+.auth-intro h1 em { color: var(--muted); font: italic 1.05em Georgia, serif; letter-spacing: -.055em; }
+.auth-sheet p, .auth-sheet small { color: var(--muted); line-height: 1.6; margin: 0; }
+.auth-intro p { max-width: 370px; }
+.auth-wave { margin-top: 40px; color: var(--accent); display: flex; gap: 4px; align-items: center; }
+.auth-wave i { width: 2px; background: currentColor; opacity: .58; }
+.auth-wave svg { margin-right: 8px; }
+.auth-panel, .auth-panel form { display: grid; gap: 22px; min-width: 0; font-size: 14px; }
+.auth-panel {
+  background: var(--surface); border-radius: 24px; border: 1px solid var(--line);
+  padding: clamp(24px, 3vw, 42px); box-shadow: var(--shadow); overflow-wrap: anywhere;
+}
+.auth-panel h2 { font-size: 30px; letter-spacing: -.04em; margin: 0; }
+.auth-panel label { font-size: 13px; font-weight: 600; }
+.auth-panel input {
+  display: block; background: var(--bg); color: var(--text); font-size: 16px;
+  border: 1px solid var(--line); border-radius: 12px; margin: 9px 0 0; padding: 14px;
+  width: 100%; min-width: 0;
+}
+.auth-panel .auth-secret { position: relative; }
+.auth-panel .auth-secret input { padding-right: 50px; }
+.auth-secret button { position: absolute; right: 0; top: 0; width: 48px; height: 100%; color: var(--muted); }
+.auth-panel .pill-button { font-size: 14px; min-height: 49px; }
+.auth-panel .text-link { justify-self: center; }
+.auth-panel [role=alert], .auth-panel [role=status] { border-left: 2px solid var(--accent); padding-left: 12px; color: var(--text); }
+.auth-wait { justify-items: center; color: var(--muted); }
+@media(max-width: 850px) {
+  .auth-sheet { display: flex; flex-direction: column; align-items: stretch; max-width: 480px; gap: 30px; padding: 44px 0; }
+  .auth-intro h1 { margin: 20px 0; }
+  .auth-wave { display: none; }
+  .site-header:has(+ main .auth-sheet) { padding-top: 0; min-height: 76px; }
+}

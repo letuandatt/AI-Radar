@@ -19,6 +19,7 @@ from app.services.qa import ChatService, QAService
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_service import BrowseService
 from app.storage.knowledge.browse_store import SQLiteBrowseStore
+from app.storage.knowledge.identity_store import IdentityStore
 from app.storage.knowledge.notification_store import NotificationStatusStore
 from app.storage.knowledge.zalo_store import ZaloEventStore
 
@@ -38,6 +39,9 @@ def start_web(
     chat: ChatService | None = None,
 ) -> WebServer:
     """Reuse existing services; optional callbacks keep their existing route paths."""
+    identity = IdentityStore(initializer.config.sqlite_path)
+    if config.auth_mode == "accounts" or identity.path.exists():
+        identity.check_mode(config.auth_mode == "accounts")
     subscribers, secret = None, ""
     if config.email_callbacks_enabled:
         from app.services.email.config import EmailConfig
@@ -108,5 +112,8 @@ def start_web(
         zalo=zalo,
     )
     return WebServer(
-        create_app(bound, config=config, subscribers=subscribers, webhook_secret=secret), config
+        create_app(
+            bound, identity=identity, config=config, subscribers=subscribers, webhook_secret=secret
+        ),
+        config,
     ).start()
