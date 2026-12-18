@@ -27,6 +27,9 @@ class SQLiteBrowseStore:
     def __init__(self, path: str | Path) -> None:
         self._uri = Path(path).resolve().as_uri() + "?mode=ro"
 
+    def _connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(self._uri, uri=True, timeout=5)
+
     def page(
         self,
         *,
@@ -51,7 +54,7 @@ class SQLiteBrowseStore:
         )
         expression = f"utc_micros({sort_field})" if sort_field.endswith("_at") else sort_field
 
-        with closing(sqlite3.connect(self._uri, uri=True, timeout=5)) as connection:
+        with closing(self._connect()) as connection:
             connection.create_function("utc_micros", 1, _utc_micros, deterministic=True)
             connection.row_factory = sqlite3.Row
             connection.execute("BEGIN")
@@ -84,7 +87,7 @@ class SQLiteBrowseStore:
             source_types, source_names, topics, published_after, published_before
         )
 
-        with closing(sqlite3.connect(self._uri, uri=True, timeout=5)) as connection:
+        with closing(self._connect()) as connection:
             connection.create_function("utc_micros", 1, _utc_micros, deterministic=True)
             return frozenset(
                 row[0]

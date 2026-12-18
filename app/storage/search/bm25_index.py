@@ -7,7 +7,7 @@ import pickle
 import re
 import threading
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from rank_bm25 import BM25Okapi  # type: ignore[import-untyped]
@@ -39,6 +39,19 @@ def tokenize(text: str) -> list[str]:
     """Simple tokenizer: lowercase, extract alphanumeric tokens >= 2 chars."""
     tokens = re.findall(r"[a-z0-9]+", text.lower())
     return [t for t in tokens if len(t) >= 2]
+
+
+class _IndexReader(pickle.Unpickler):
+    """A local index holds only BM25Document values, scalars and timestamps."""
+
+    def find_class(self, module: str, name: str) -> type:
+        allowed = {
+            (cls.__module__, cls.__name__): cls
+            for cls in (BM25Document, datetime, timezone, timedelta)
+        }
+        if (module, name) not in allowed:
+            raise pickle.UnpicklingError("Invalid index object")
+        return allowed[(module, name)]
 
 
 class BM25Index:
@@ -243,7 +256,7 @@ class BM25Index:
 
         with self._lock:
             with open(load_path, "rb") as f:
-                self._documents = pickle.load(f)  # noqa: S301
+                self._documents = _IndexReader(f).load()
             self._rebuild_bm25_unlocked()
 
         logger.info(

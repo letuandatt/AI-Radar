@@ -68,6 +68,19 @@ class Settings(BaseSettings, LLMConfig):
         dotenv_filtering="match_prefix",
     )
 
+    # Owned and validated by the standalone MCP process. Do not consume its secrets here.
+    mcp_enabled: str | bool | None = Field(default=None, exclude=True)
+    mcp_transport: str | None = Field(default=None, exclude=True)
+    mcp_host: str | None = Field(default=None, exclude=True)
+    mcp_port: str | int | None = Field(default=None, exclude=True)
+    mcp_server_name: str | None = Field(default=None, exclude=True)
+    mcp_auth_token: SecretStr | None = Field(default=None, exclude=True, repr=False)
+    mcp_allowed_origins: str | None = Field(default=None, exclude=True)
+    mcp_allowed_source_names: str | None = Field(default=None, exclude=True)
+    mcp_allow_remote_embedding: str | bool | None = Field(default=None, exclude=True)
+    mcp_max_response_bytes: str | int | None = Field(default=None, exclude=True)
+    mcp_snippet_chars: str | int | None = Field(default=None, exclude=True)
+
     external_api: ExternalAPIConfig = Field(default_factory=ExternalAPIConfig)
     external_api_enabled: bool | None = Field(default=None, exclude=True)
     external_api_base_url: str | None = Field(default=None, exclude=True, repr=False)
