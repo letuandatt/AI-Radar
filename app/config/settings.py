@@ -86,10 +86,21 @@ class Settings(BaseSettings, LLMConfig):
 
     # Zalo OA is an optional delivery channel: batch jobs (update/digest) must
     # bootstrap without it. Empty values are rejected where Zalo is used.
-    zalo_app_id: str = ""
-    zalo_app_secret: str = ""
-    zalo_access_token: str = ""
-    zalo_webhook_secret: str = ""
+    zalo_app_id: str = Field(default="", repr=False, exclude=True)
+    zalo_app_secret: str = Field(default="", repr=False, exclude=True)
+    zalo_access_token: str = Field(default="", repr=False, exclude=True)
+    zalo_webhook_secret: str = Field(default="", repr=False, exclude=True)
+
+    zalo_oa_id: str = Field(default="", repr=False, exclude=True)
+    zalo_owner_id: str = Field(default="", repr=False, exclude=True)
+    zalo_id_hash_key: SecretStr = Field(default=SecretStr(""), repr=False, exclude=True)
+    zalo_webhook_enabled: bool = False
+    zalo_replay_seconds: int = Field(default=300, ge=1, le=3600)
+    zalo_worker_count: int = Field(default=1, ge=1, le=8)
+    zalo_queue_size: int = Field(default=8, ge=1, le=100)
+    zalo_user_per_minute: int = Field(default=5, ge=1, le=120)
+    zalo_global_per_minute: int = Field(default=10, ge=1, le=240)
+    zalo_allow_remote_qa: bool = False
 
     # --- LLM Config ---
     llm_daily_budget_usd: float = Field(

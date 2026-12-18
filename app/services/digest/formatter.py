@@ -43,7 +43,7 @@ class ZaloFormatter:
                     + markdown_text(item.summary)
                     + "\n"
                 )
-                if len(body + block) <= 1900:
+                if len(body + block) <= 1820:
                     body += block
                     shown += 1
                     heading_added = True

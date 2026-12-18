@@ -19,10 +19,11 @@ from app.services.trend.identifier import TrendIdentifier
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from httpx import BaseTransport
+    from httpx import BaseTransport, MockTransport
 
     from app.core.run_metrics import RunMetrics
     from app.integrations.llm.provider import LLMProvider
+    from app.integrations.zalo.policy import ZaloPolicy
     from app.services.email.config import EmailConfig
     from app.services.notification.channels import NotificationChannel
     from app.services.notification.config import ChannelName
@@ -352,6 +353,8 @@ def create_chat_service(
 def create_notification_channels(
     settings: Settings,
     *,
+    zalo_policy: "ZaloPolicy|None" = None,
+    zalo_transport: "MockTransport|None" = None,
     email_factory: "Callable[[EmailConfig], NotificationChannel] | None" = None,
 ) -> "dict[ChannelName, NotificationChannel]":
     """Load only enabled adapters. No network probes or credentials in diagnostics."""
@@ -361,6 +364,22 @@ def create_notification_channels(
     for name in settings.notification.enabled_channels:
         if name == "log":
             channels[name] = LogNotificationChannel()
+        elif name == "zalo":
+            from app.integrations.zalo.credentials import ZaloCredentials, valid_id
+            from app.integrations.zalo.policy import ZaloPolicy
+            from app.integrations.zalo.zalo_client import ZaloOAClient
+            from app.services.notification.channels import ZaloNotificationChannel
+
+            credentials = ZaloCredentials.from_settings(settings)
+            if credentials.ready and valid_id(credentials.recipient_id):
+                channels[name] = ZaloNotificationChannel(
+                    credentials,
+                    ZaloOAClient(credentials, transport=zalo_transport),
+                    zalo_policy or ZaloPolicy(),
+                )
+            else:
+                logger.warning("Proactive OA delivery is not configured")
+                channels[name] = UnconfiguredChannel(name)
         elif name == "email" and email_factory is not None:
             from urllib.parse import urlsplit
 
@@ -389,7 +408,11 @@ def create_notification_channels(
 
 
 def create_notification_service(
-    settings: Settings, *, transport: "BaseTransport|None" = None
+    settings: Settings,
+    *,
+    transport: "BaseTransport|None" = None,
+    zalo_policy: "ZaloPolicy|None" = None,
+    zalo_transport: "MockTransport|None" = None,
 ) -> "NotificationService":
     """Share one persistent repository across delivery channels and callbacks."""
     from app.integrations.email.brevo_client import BrevoEmailClient
@@ -414,7 +437,9 @@ def create_notification_service(
         )
         return EmailNotificationChannel(subscribers, client, config.public_base_url)
 
-    channels = create_notification_channels(settings, email_factory=email)
+    channels = create_notification_channels(
+        settings, email_factory=email, zalo_policy=zalo_policy, zalo_transport=zalo_transport
+    )
     return NotificationService(channels, policy, store, subscribers)
 
 

@@ -13,6 +13,7 @@ from .channels import (
     EmailNotificationChannel,
     NotificationChannel,
     UnconfiguredChannel,
+    ZaloNotificationChannel,
     dispatch,
     outcome,
 )
@@ -67,12 +68,7 @@ class NotificationService:
                     )
                 )
                 continue
-            if (
-                name == "zalo"
-                or not adapter
-                or adapter.name != name
-                or isinstance(adapter, UnconfiguredChannel)
-            ):
+            if not adapter or adapter.name != name or isinstance(adapter, UnconfiguredChannel):
                 results.append(
                     outcome(
                         message,
@@ -80,6 +76,30 @@ class NotificationService:
                         "",
                         ChannelResult(status="not_configured", error_code="channel_unavailable"),
                     )
+                )
+                continue
+            if name == "zalo":
+                if not isinstance(adapter, ZaloNotificationChannel):
+                    results.append(
+                        outcome(
+                            message,
+                            name,
+                            "",
+                            ChannelResult(
+                                status="not_configured", error_code="channel_unavailable"
+                            ),
+                        )
+                    )
+                    continue
+                uid = adapter.credentials.recipient_id
+                if allowed is not None and uid not in allowed:
+                    continue
+                denied = adapter.check(message, uid)
+                if denied:
+                    results.append(outcome(message, name, "", denied))
+                    continue
+                results.append(
+                    self._deliver(message, adapter, adapter.credentials.reference("uid", uid))
                 )
                 continue
             if name == "email":
@@ -123,21 +143,35 @@ class NotificationService:
                     if allowed is None or email in selected:
                         results.append(adapter.deliver(message, email))
             elif allowed is None or "log" in allowed:
-                results.append(self._local(message, adapter))
+                results.append(self._deliver(message, adapter, "log"))
         return results
 
-    def _local(self, message: NotificationMessage, adapter: NotificationChannel) -> DeliveryOutcome:
+    def _deliver(
+        self, message: NotificationMessage, adapter: NotificationChannel, recipient: str
+    ) -> DeliveryOutcome:
         try:
             claim = self.store.claim(
-                message.notification_id, "log", "log", message.kind, digest_date=message.digest_date
+                message.notification_id,
+                adapter.name,
+                recipient,
+                message.kind,
+                digest_date=message.digest_date,
             )
         except sqlite3.Error:
             return outcome(
-                message, "log", "log", ChannelResult(status="failed", error_code="storage_busy")
+                message,
+                adapter.name,
+                recipient,
+                ChannelResult(status="failed", error_code="storage_busy"),
             )
         if isinstance(claim, DeliveryOutcome):
             return claim
-        result = dispatch(adapter, message, "log")
+        if isinstance(adapter, ZaloNotificationChannel):
+            result = adapter.send(
+                message, adapter.credentials.recipient_id, attempt_key=claim.attempt_key
+            )
+        else:
+            result = dispatch(adapter, message, recipient)
         try:
             saved = self.store.finish(claim.delivery_id, claim.attempt_key, result)
         except Exception:
@@ -151,4 +185,4 @@ class NotificationService:
         if not saved:
             logger.warning("Notification result needs reconciliation")
             result = ChannelResult(status="unknown", error_code="storage_uncertain")
-        return outcome(message, "log", "log", result, claim.delivery_id)
+        return outcome(message, adapter.name, recipient, result, claim.delivery_id)

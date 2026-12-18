@@ -7,6 +7,10 @@ from typing import Literal, Protocol
 
 from app.core.logger import get_logger
 from app.integrations.email.brevo_client import BrevoEmailClient, EmailSendError
+from app.integrations.zalo.credentials import ZaloCredentials
+from app.integrations.zalo.formatter import format_markdown
+from app.integrations.zalo.policy import ZaloPolicy
+from app.integrations.zalo.zalo_client import ZaloOAClient, ZaloSendError
 from app.services.email.subscriber_service import SubscriberService
 
 from .config import ChannelName
@@ -190,3 +194,49 @@ class EmailNotificationChannel:
             )
         except Exception:
             return ChannelResult(status="unknown", error_code="submission_interrupted")
+
+
+def submit_zalo(client: ZaloOAClient, uid: str, text: str, key: str | None) -> ChannelResult:
+    """Map one submission to S29 outcomes, shared by replies and proactive sends."""
+    try:
+        receipt = client.send_text(uid, text, idempotency_key=key)
+        return ChannelResult(status="accepted", provider_message_id=receipt)
+    except ZaloSendError as exc:
+        return ChannelResult(
+            status="unknown" if exc.unknown else "failed",
+            error_code=exc.code,
+            retryable=exc.retryable,
+            retry_after_seconds=exc.retry_after_seconds,
+        )
+    except Exception:
+        return ChannelResult(status="unknown", error_code="unconfirmed")
+
+
+class ZaloNotificationChannel:
+    name: Literal["zalo"] = "zalo"
+
+    def __init__(self, credentials: ZaloCredentials, client: ZaloOAClient, policy: ZaloPolicy):
+        self.credentials = credentials
+        self.client = client
+        self.policy = policy
+
+    def check(self, message: NotificationMessage, recipient: str) -> ChannelResult | None:
+        if not self.client.available:
+            return ChannelResult(status="not_configured", error_code="authorization")
+        if recipient != self.credentials.recipient_id:
+            return ChannelResult(status="skipped", error_code="wrong_recipient")
+        if not self.policy.allows(self.credentials, message, recipient):
+            return ChannelResult(status="skipped", error_code="policy_not_verified")
+        if not format_markdown(message.markdown):
+            return ChannelResult(status="skipped", error_code="empty_message")
+        return None
+
+    def send(
+        self, message: NotificationMessage, recipient: str, *, attempt_key: str | None = None
+    ) -> ChannelResult:
+        denied = self.check(message, recipient)
+        if denied:
+            return denied
+        if not attempt_key:
+            return ChannelResult(status="skipped", error_code="claim_required")
+        return submit_zalo(self.client, recipient, format_markdown(message.markdown), attempt_key)

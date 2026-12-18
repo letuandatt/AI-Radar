@@ -397,6 +397,7 @@ def _init_web():
         _registry.get_component("app_service"),
         _registry.get_component("retrieval"),
         config,
+        settings=settings,
         llm_chain=manual_chain,
         llm=create_llm_gateway(settings, chain) if chain is not None else None,
         llm_status=partial(read_llm_status, settings, chain) if chain is not None else None,
