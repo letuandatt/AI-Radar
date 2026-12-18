@@ -1,3 +1,4 @@
+import { adminHandlers } from './admin';
 import { http, HttpResponse } from 'msw';
 
 import {
@@ -26,6 +27,7 @@ const page: BrowsePage = {
 };
 
 export const handlers = [
+  ...adminHandlers,
   getGetHealthMockHandler({ status: 'ok' }),
   getGetReadinessMockHandler({ status: 'ready' }),
 
