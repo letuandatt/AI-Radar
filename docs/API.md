@@ -308,3 +308,13 @@ báo chính xác trong `MCP_ALLOWED_ORIGINS`, ví dụ `["http://localhost:8080"
 Host hoặc Origin sai trả 403. Mỗi lượt phải có `Authorization: Bearer <token>`
 hoặc nhận 401. Không đưa token vào URL. Khởi động lại khi xoay token.
 Không chuyển tiếp cổng, không chia sẻ token với web. Không có SSE cũ hoặc OAuth.
+
+## Gọi API ngoài từ job nội bộ trong 0.7.0
+
+`ExternalAPIService` chỉ nhận mã thao tác đã duyệt. Không có route FastAPI nhận URL.
+`EXTERNAL_API_ENABLED=false` và danh mục thao tác trống trong bản phát hành này.
+Chỉ bật sau khi đã duyệt host HTTPS, IP công khai, đường dẫn, schema, quyền token
+và khả năng chống gửi trùng tại đối tác. Không tự theo redirect.
+Dùng `request_validated` để nhận dữ liệu đúng schema cùng mã yêu cầu, mã HTTP,
+số lần thử và thời gian. `request_json` chỉ lấy dữ liệu. Khi POST có trạng thái
+`unknown`, đối soát với đối tác trước khi gửi lại. Không suy ra thất bại từ timeout.

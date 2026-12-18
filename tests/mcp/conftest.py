@@ -76,3 +76,45 @@ def seeded(database):
     finally:
         store.close()
     return rows
+
+
+@pytest.fixture
+def hybrid(database, seeded, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.mcp.config import RepositoryConfig
+    from app.mcp.readonly import QueryEmbedding
+    from app.storage.search.bm25_index import BM25Document, BM25Index
+
+    index = database.with_suffix(".pkl")
+    bm = BM25Index(index)
+    bm.build(
+        [
+            BM25Document(row.id, row.content_text, row.content_hash, row.published_at)
+            for row in seeded
+        ]
+    )
+    bm.save()
+    item = seeded[1]
+    fake = Mock(spec_set=["query_points", "close"])
+    fake.query_points.return_value = SimpleNamespace(
+        points=[SimpleNamespace(id=item.id, score=0.9, payload={"content_hash": item.content_hash})]
+    )
+    monkeypatch.setattr("app.storage.vector.qdrant_store.QdrantClient", lambda **kw: fake)
+    embedding = Mock(return_value=[0.1] * 768)
+    monkeypatch.setattr(QueryEmbedding, "embed_text", embedding)
+    mutations = [Mock(side_effect=AssertionError("unexpected index write")) for _ in range(2)]
+    for method, fail in zip(["save", "build"], mutations, strict=True):
+        monkeypatch.setattr(BM25Index, method, fail)
+    settings = RepositoryConfig(
+        sqlite_path=database,
+        bm25_index_path=index,
+        embedding_provider="ollama",
+        qdrant_url="http://127.0.0.1:6333",
+    )
+    before = snapshot(database.parent)
+    yield SimpleNamespace(settings=settings, item=item, fake=fake, embedding=embedding)
+    for fail in mutations:
+        fail.assert_not_called()
+    assert snapshot(database.parent) == before
