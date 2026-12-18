@@ -4,6 +4,11 @@ Defines the DDL () for the knowledge_objects table and associated indexes.
 This module is the single source of truth for the SQLite schema.
 """
 
+import sqlite3
+
+from app.storage.knowledge.notification_schema import NOTIFICATION_STATEMENTS
+from app.storage.knowledge.zalo_schema import ZALO_DDL
+
 # =============================================================================
 # Table: knowledge_objects
 # =============================================================================
@@ -95,6 +100,10 @@ CREATE TABLE IF NOT EXISTS llm_logs (
     error_message TEXT,
     prompt_name TEXT,
     prompt_version TEXT,
+    request_id TEXT,
+    attempt_no INTEGER,
+    request_type TEXT,
+    tokens_estimated INTEGER,
     created_at TIMESTAMP NOT NULL
 );
 """
@@ -103,6 +112,24 @@ IDX_LLM_LOGS_CREATED_AT_DDL = """
 CREATE INDEX IF NOT EXISTS idx_llm_logs_created_at 
 ON llm_logs(created_at);
 """
+
+IDX_LLM_LOGS_PROVIDER_CREATED_DDL = """
+CREATE INDEX IF NOT EXISTS idx_llm_logs_provider_created ON llm_logs(provider, created_at);
+"""
+
+
+def migrate_llm_logs(conn: sqlite3.Connection) -> None:
+    """Add usage fields without rewriting historical rows, inside the caller's transaction."""
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(llm_logs)")}
+    for name, kind in (
+        ("request_id", "TEXT"),
+        ("attempt_no", "INTEGER"),
+        ("request_type", "TEXT"),
+        ("tokens_estimated", "INTEGER"),
+    ):
+        if name not in existing:
+            conn.execute(f"ALTER TABLE llm_logs ADD COLUMN {name} {kind}")
+
 
 # =============================================================================
 # Content Analysis Results
@@ -317,6 +344,8 @@ CREATE TABLE IF NOT EXISTS user_feedback (
 # =============================================================================
 
 ALL_DDL_STATEMENTS: list[str] = [
+    *NOTIFICATION_STATEMENTS,
+    *ZALO_DDL,
     CREATE_USER_FEEDBACK_TABLE,
     CREATE_INTELLIGENCE_DOCUMENTS_TABLE,
     CREATE_DAILY_DIGESTS_TABLE,
@@ -332,6 +361,7 @@ ALL_DDL_STATEMENTS: list[str] = [
     CREATE_CROSS_SOURCE_GROUPS_TABLE,
     CREATE_LLM_LOGS_TABLE,
     IDX_LLM_LOGS_CREATED_AT_DDL,
+    IDX_LLM_LOGS_PROVIDER_CREATED_DDL,
     CREATE_CONTENT_ANALYSES_TABLE,
     IDX_ANALYSIS_FIRST_OBSERVED_DDL,
     IDX_CONTENT_ANALYSES_WINDOW_DDL,

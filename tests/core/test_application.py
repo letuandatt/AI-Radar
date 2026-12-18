@@ -1,12 +1,11 @@
 """Integration tests for Application Lifecycle with ComponentRegistry."""
 
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from pydantic import SecretStr
 
-from app.config.importance import ImportanceConfig
-from app.config.qa import QAConfig
+from app.config.settings import Settings
 from app.core.application import (
     get_component,
     shutdown_application,
@@ -35,7 +34,7 @@ def isolate_external_components(monkeypatch):
     ):
         monkeypatch.setattr(application, f"_init_{name}", MagicMock())
         monkeypatch.setattr(application, f"_shutdown_{name}", MagicMock())
-    settings = SimpleNamespace(qa=QAConfig(), importance=ImportanceConfig())
+    settings = Settings.model_construct(groq_api_key=SecretStr("test-key"))
     monkeypatch.setattr(application, "get_settings", lambda: settings)
     monkeypatch.setattr(application, "_registry", None)
     yield
@@ -291,6 +290,9 @@ def test_registry_wires_shared_qa_and_chat_before_web(monkeypatch, tmp_path):
         assert qa._executor._analyzer._provider is chain
         assert qa._executor._answer_model._provider is chain
         assert qa._executor._searcher._retrieval is get_component("retrieval")
+        assert bound.llm._chain is chain
+        assert bound.llm_status is not None
+        assert bound.llm_usage is not None
         assert bound.manual_add._extractor._llm_provider is manual.return_value
         chain.structured_chat.assert_not_called()
         manual.return_value.structured_chat.assert_not_called()

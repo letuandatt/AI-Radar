@@ -38,7 +38,7 @@ def test_committed_schema_matches_app():
 
 def test_chat_schema_exposes_json_and_event_stream_without_runtime_dependencies():
     schema = create_app(config=WebConfig(_env_file=None)).openapi()
-    assert schema["info"]["version"] == "0.6.0"
+    assert schema["info"]["version"] == "0.7.0"
     post = schema["paths"]["/api/v1/chat/query"]["post"]
     assert post["operationId"] == "chatQuery"
     body = post["requestBody"]["content"]["application/json"]
@@ -47,3 +47,24 @@ def test_chat_schema_exposes_json_and_event_stream_without_runtime_dependencies(
     assert success["application/json"]["schema"]["$ref"] == "#/components/schemas/ChatResponse"
     assert "text/event-stream" in success
     assert {"400", "404", "415", "422", "503"} <= post["responses"].keys()
+
+
+def test_llm_routes_export_only_read_operations_and_public_fields():
+    schema = create_app(config=WebConfig(_env_file=None)).openapi()
+    for path, operation, model in (
+        ("status", "getLlmStatus", "LLMStatus"),
+        ("usage", "getLlmUsage", "LLMUsageSummary"),
+    ):
+        operations = schema["paths"][f"/api/v1/llm/{path}"]
+        assert set(operations) == {"get"}
+        route = operations["get"]
+        assert route["operationId"] == operation
+        success = route["responses"]["200"]["content"]["application/json"]["schema"]
+        assert success["$ref"] == f"#/components/schemas/{model}"
+        assert {"401", "403", "422", "503"} <= route["responses"].keys()
+        fields = schema["components"]["schemas"][model]["properties"]
+        assert not {"prompt", "response", "text", "error_message", "api_key"} & fields.keys()
+    param = schema["paths"]["/api/v1/llm/usage"]["get"]["parameters"][0]
+    assert param["name"] == "days"
+    assert param["schema"]["default"] == param["schema"]["minimum"] == 1
+    assert param["schema"]["maximum"] == 30

@@ -17,7 +17,18 @@ from app.services.repository.initializer import RepositoryInitializer
 from app.services.trend.identifier import TrendIdentifier
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from httpx import BaseTransport, MockTransport
+
+    from app.core.run_metrics import RunMetrics
     from app.integrations.llm.provider import LLMProvider
+    from app.integrations.zalo.policy import ZaloPolicy
+    from app.services.email.config import EmailConfig
+    from app.services.external_api.service import ExternalAPIService
+    from app.services.notification.channels import NotificationChannel
+    from app.services.notification.config import ChannelName
+    from app.services.notification.service import NotificationService
     from app.services.qa import ChatService, QAService
     from app.services.retrieval.retrieval_service import RetrievalService
 
@@ -149,7 +160,7 @@ def create_retrieval_service(initializer: "RepositoryInitializer"):
     )
 
 
-def create_llm_chain(settings: Settings):
+def create_llm_chain(settings: Settings, *, initializer: RepositoryInitializer | None = None):
     """Create the application-wide LLM provider chain from settings.
 
     ONE chain is shared by analysis and extraction so both workloads share
@@ -164,6 +175,8 @@ def create_llm_chain(settings: Settings):
     """
     from app.integrations.llm.factory import LLMProviderFactory
 
+    # A detached chain must never silently create a second knowledge database.
+    storage = {"db_path": initializer.config.sqlite_path} if initializer is not None else {}
     return LLMProviderFactory.create(
         primary_provider=settings.llm_primary_provider,
         fallback_providers=settings.llm_fallback_providers or None,
@@ -176,10 +189,11 @@ def create_llm_chain(settings: Settings):
         rate_limit_wait_timeout=settings.llm_rate_limit_wait_timeout,
         daily_token_limit=settings.llm_daily_token_limit,
         daily_request_limit=settings.llm_daily_request_limit,
+        **storage,
     )
 
 
-def create_manual_llm_chain(settings: Settings, *, shared_chain=None):
+def create_manual_llm_chain(settings: Settings, *, shared_chain=None, initializer=None):
     """Use Groq for manual adds without changing batch settings or falling back.
 
     In the main runtime, reuse the application's budget and rate limiter.
@@ -201,7 +215,7 @@ def create_manual_llm_chain(settings: Settings, *, shared_chain=None):
         manual_settings = settings.model_copy(
             update={"llm_primary_provider": "groq", "llm_fallback_providers": []}
         )
-        chain = create_llm_chain(manual_settings)
+        chain = create_llm_chain(manual_settings, initializer=initializer)
     logger.info("Manual add LLM: provider=groq model=%s fallback=disabled", settings.groq_model)
     return chain
 
@@ -335,3 +349,131 @@ def create_chat_service(
     from app.services.repository.access_service import RepositoryAccessService
 
     return ChatService(qa_service, RepositoryAccessService(initializer.sqlite_store), settings.qa)
+
+
+def create_notification_channels(
+    settings: Settings,
+    *,
+    zalo_policy: "ZaloPolicy|None" = None,
+    zalo_transport: "MockTransport|None" = None,
+    email_factory: "Callable[[EmailConfig], NotificationChannel] | None" = None,
+) -> "dict[ChannelName, NotificationChannel]":
+    """Load only enabled adapters. No network probes or credentials in diagnostics."""
+    from app.services.notification.channels import LogNotificationChannel, UnconfiguredChannel
+
+    channels: dict[ChannelName, NotificationChannel] = {}
+    for name in settings.notification.enabled_channels:
+        if name == "log":
+            channels[name] = LogNotificationChannel()
+        elif name == "zalo":
+            from app.integrations.zalo.credentials import ZaloCredentials, valid_id
+            from app.integrations.zalo.policy import ZaloPolicy
+            from app.integrations.zalo.zalo_client import ZaloOAClient
+            from app.services.notification.channels import ZaloNotificationChannel
+
+            credentials = ZaloCredentials.from_settings(settings)
+            if credentials.ready and valid_id(credentials.recipient_id):
+                channels[name] = ZaloNotificationChannel(
+                    credentials,
+                    ZaloOAClient(credentials, transport=zalo_transport),
+                    zalo_policy or ZaloPolicy(),
+                )
+            else:
+                logger.warning("Proactive OA delivery is not configured")
+                channels[name] = UnconfiguredChannel(name)
+        elif name == "email" and email_factory is not None:
+            from urllib.parse import urlsplit
+
+            from pydantic_settings import SettingsError
+
+            from app.api.config import WebConfig
+            from app.services.email.config import EmailConfig
+
+            try:
+                config = EmailConfig()
+                config.check_delivery()
+                web = WebConfig()
+                host = urlsplit(config.public_base_url).hostname
+                if (
+                    not web.enabled
+                    or not web.email_callbacks_enabled
+                    or host not in web.allowed_hosts
+                ):
+                    raise ValueError("Email callbacks unavailable")
+                channels[name] = email_factory(config)
+            except (ValueError, SettingsError, OSError):
+                channels[name] = UnconfiguredChannel(name)
+        else:
+            channels[name] = UnconfiguredChannel(name)
+    return channels
+
+
+def create_notification_service(
+    settings: Settings,
+    *,
+    transport: "BaseTransport|None" = None,
+    zalo_policy: "ZaloPolicy|None" = None,
+    zalo_transport: "MockTransport|None" = None,
+) -> "NotificationService":
+    """Share one persistent repository across delivery channels and callbacks."""
+    from app.integrations.email.brevo_client import BrevoEmailClient
+    from app.services.email.subscriber_service import SubscriberService
+    from app.services.notification.channels import EmailNotificationChannel
+    from app.services.notification.service import NotificationService
+    from app.storage.knowledge.email_store import EmailStore
+    from app.storage.knowledge.notification_store import NotificationStatusStore
+
+    policy = settings.notification
+    store = NotificationStatusStore(settings.sqlite_path, policy)
+    subscribers = None
+
+    def email(config: "EmailConfig") -> "NotificationChannel":
+        nonlocal subscribers
+        subscribers = SubscriberService(EmailStore(store.path, policy), config.soft_bounce_limit)
+        client = BrevoEmailClient(
+            config.brevo_api_key.get_secret_value(),
+            sender_email=config.sender_email,
+            sender_name=config.sender_name or "AI-Radar",
+            transport=transport,
+        )
+        return EmailNotificationChannel(subscribers, client, config.public_base_url)
+
+    channels = create_notification_channels(
+        settings, email_factory=email, zalo_policy=zalo_policy, zalo_transport=zalo_transport
+    )
+    return NotificationService(channels, policy, store, subscribers)
+
+
+def publish_digest(settings: Settings, day: str, run: "RunMetrics") -> int:
+    """The send job reads local SQLite only. No vector or LLM client is initialized."""
+    from app.services.digest.config import DigestConfig
+    from app.services.digest.generator import DailyDigestGenerator
+    from app.services.notification.digest import publish
+    from app.services.repository.access_service import RepositoryAccessService
+    from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
+
+    if not settings.sqlite_path.is_file():
+        run.set(digest_status="not_ready")
+        return 1
+    archive = SQLiteKnowledgeStore(settings.sqlite_path)
+    try:
+        generator = DailyDigestGenerator(
+            RepositoryAccessService(archive), DigestConfig(importance=settings.importance)
+        )
+        return publish(generator, lambda: create_notification_service(settings), day, run)
+    finally:
+        archive.close()
+
+
+def create_external_api_service(
+    settings: Settings, *, metrics: "RunMetrics|None" = None, transport: "MockTransport|None" = None
+) -> "ExternalAPIService|None":
+    """Opt in per internal job. Never register this service on web or MCP."""
+    if not settings.external_api.enabled:
+        return None
+    from app.integrations.external.client import ExternalAPIClient
+    from app.services.external_api.service import ExternalAPIService
+
+    return ExternalAPIService(
+        ExternalAPIClient(settings.external_api, transport=transport), metrics=metrics
+    )

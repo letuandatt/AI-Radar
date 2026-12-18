@@ -2,13 +2,23 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from app.integrations.email.brevo_client import EmailSendError
 from app.services.digest.delivery import DigestDeliveryService
+from app.services.email.subscriber_service import SubscriberService
+from app.services.notification.config import NotificationConfig
+from app.storage.knowledge.email_store import EmailStore
 from tests.services.digest.test_generator import digest_env as digest_env
-from tests.services.email.test_subscriber_service import subscribers as subscribers
 from tests.services.intelligence.conftest import DAY
 from tests.services.intelligence.conftest import environment as environment
 from tests.services.intelligence.test_refiner import prepared as prepared
+
+
+@pytest.fixture
+def subscribers(digest_env, tmp_path):
+    policy = NotificationConfig(retry_backoff_seconds=0)
+    return SubscriberService(EmailStore(tmp_path / "knowledge.db", policy))
 
 
 def service_for(subscribers):
@@ -33,7 +43,11 @@ def test_failed_recipient_does_not_resend_successes(digest_env, subscribers):
     subscribers.subscribe("a@example.com")
     subscribers.subscribe("b@example.com")
     service, client = service_for(subscribers)
-    client.send_digest.side_effect = ["accepted-a", EmailSendError("Rejected"), "accepted-b"]
+    client.send_digest.side_effect = [
+        "accepted-a",
+        EmailSendError("Rejected", retryable=True),
+        "accepted-b",
+    ]
     assert [r.status for r in service.deliver_all(digest)] == ["accepted", "failed"]
     assert [r.status for r in service.deliver_all(digest)] == ["accepted", "accepted"]
     assert client.send_digest.call_count == 3

@@ -41,9 +41,8 @@ Trình duyệt gửi thông tin xác thực cùng origin. Khi cấu hình `WEB_U
 - **Cách dùng:** Áp dụng cho endpoint quản trị có yêu cầu API Key. Web Chat không yêu cầu header này.
 
 ### Bảo mật Webhook
-- **Cơ chế:** Xác thực chữ ký Webhook của Zalo OA.
-- **Quy trình:** Hệ thống xác thực tham số `signature` trong payload webhook dựa trên Webhook Secret được cấu hình trong môi trường.
-- **Hành động:** Các yêu cầu có chữ ký không hợp lệ sẽ bị từ chối với mã `401 Unauthorized`.
+
+Zalo OA gửi đúng một header `X-ZEvent-Signature` dạng `mac=<hex>`. Máy chủ tính SHA-256 từ app ID đã cấu hình, body gốc, timestamp gốc và OA secret key theo thứ tự này rồi so sánh trong thời gian hằng.
 
 ## 4. Quy ước chung
 - **HTTP Methods:** Chủ yếu là `POST` để kích hoạt hành động và nhận webhooks. `GET` cho kiểm tra sức khỏe hệ thống.
@@ -202,37 +201,38 @@ Phản hồi dùng `Cache-Control: no-store`. API không trả prompt, nội dun
 
 ## 8. Webhooks
 
-### 8.1 Zalo OA Webhook
-Nhận tin nhắn từ người dùng và gửi xác nhận về nền tảng Zalo.
+### 8.1 Hỏi đáp qua Zalo OA
 
-- **Endpoint:** `POST /webhooks/zalo`
-- **Xác thực:** Xác thực chữ ký (Nội bộ)
-- **Request Payload (Ví dụ từ Zalo):**
-```json
-{
-  "event": "user_send_msg",
-  "sender": {
-    "id": "user_zalo_id_123"
-  },
-  "message": {
-    "text": "Framework OCR mới nhất là gì?",
-    "type": "text"
-  },
-  "timestamp": 1722000000
-}
-```
+`POST /api/webhook/zalo` nhận JSON UTF-8 tối đa 65.536 byte. Route ẩn khỏi OpenAPI. Chỉ POST đúng đường dẫn này được miễn Basic Auth và kiểm tra Origin của web. Máy chủ vẫn kiểm tra Host, chữ ký, thời gian, app, OA và chủ tài khoản. Giữ nguyên từng byte của JSON qua reverse proxy. Tắt ghi body, header xác thực và thông tin người nhận ở proxy lẫn APM.
 
-- **Phản hồi (200 OK):**
-```json
-{
-  "status": "received"
-}
-```
+| HTTP | Ý nghĩa |
+| --- | --- |
+| 200 | Đã nhận vào hàng chờ, trùng sự kiện đã ghi hoặc bỏ qua loại sự kiện khác |
+| 400 / 413 / 415 | JSON hoặc trường dữ liệu sai, quá lớn, sai loại nội dung |
+| 401 / 403 | Chữ ký thiếu, sai hoặc hết hạn, sai đích hoặc người gửi, hoặc chính sách dữ liệu từ chối |
+| 429 / 503 | Hết hạn mức, chưa bật, thiếu phụ thuộc, DB bận hoặc hết chỗ |
 
-- **Ghi chú:**
-  - Hệ thống phải phản hồi với `200 OK` trong vòng **3 giây** để tránh timeout từ Zalo.
-  - Việc sinh câu trả lời thực tế và gửi tin nhắn diễn ra bất đồng bộ sau bước xác nhận này.
-  - Nếu chữ ký không hợp lệ, trả về `401 Unauthorized`.
+Handler trả hai cờ boolean `ok` và `duplicate`. Lỗi từ middleware có thể dùng định dạng lỗi chung. Phản hồi HTTP 200 chỉ xác nhận tiếp nhận. Worker có thể trả lời sau đó hoặc ghi nhận gián đoạn. Tin nhắn thiếu bằng chứng nhận được thông báo ngắn. Nếu QA lỗi, worker chỉ thử gửi một lời xin lỗi trước lần gửi đầu tiên.
+
+### 8.2 Cấu hình và cấp quyền
+
+Cả hai luồng mặc định tắt. Dùng Settings từ môi trường hoặc `.env` riêng trên máy chạy dịch vụ. Không commit bí mật, bản sao cơ sở dữ liệu hay mẫu tin nhắn thật.
+
+- Cấu hình chung gồm `ZALO_APP_ID`, `ZALO_OA_ID`, `ZALO_ACCESS_TOKEN` và `ZALO_ID_HASH_KEY`. Giữ ID dạng chuỗi kể cả số 0 ở đầu. Tạo khóa HMAC riêng ngẫu nhiên và ổn định. Khi đổi khóa cần đối soát và chuyển đổi định danh cũ để tránh gửi trùng.
+- Hỏi đáp cần `WEB_ENABLED=true` trong `.env.web`, HTTPS, Host hợp lệ, dịch vụ chat, `ZALO_OWNER_ID` và `ZALO_WEBHOOK_SECRET` chứa **OA secret key**. Không dùng `ZALO_APP_SECRET` hoặc access token thay thế. Chỉ bật `ZALO_WEBHOOK_ENABLED=true` sau khi hoàn tất kiểm tra bên dưới. Đặt lại false và khởi động lại để tắt.
+- Mặc định `ZALO_ALLOW_REMOTE_QA=false` yêu cầu Ollama cục bộ cho cả LLM và embedding, kể cả cấu hình dự phòng. Chỉ chuyển sang true khi đã duyệt việc chuyển dữ liệu tới mọi dịch vụ liên quan. Dùng chung giới hạn QA và ngân sách LLM của ứng dụng.
+- Luồng chủ động dùng `ZALO_RECIPIENT_ID` riêng. Bỏ `zalo` khỏi `NOTIFICATION_ENABLED_CHANNELS` để tắt. Thêm tên kênh không cấp quyền gửi. Cần nguồn bằng chứng nội bộ xác nhận từng tin, UID, OA, mục đích, tương tác còn hiệu lực, người nhận không chặn và không phát sinh phí. Bản này chưa nối nguồn cấp quyền thật. Khi thiếu bằng chứng, kết quả là `policy_not_verified`. Không dùng webhook hay trạng thái theo dõi làm căn cứ phát bản tin.
+- Trước khi bật thật, đối chiếu khóa và mẫu chữ ký OA độc lập, quyền ứng dụng, phiên bản API, giới hạn ký tự, thời hạn ACK và lịch phát lại, chính sách dữ liệu, quota và phí từng loại tin. Giữ luồng liên quan tắt nếu chưa xác minh. Kiểm thử tự động chỉ dùng dữ liệu và transport giả cho OA.
+
+### 8.3 Vận hành và đối soát
+
+Dùng một tiến trình sở hữu worker cho mỗi SQLite bền vững trên đĩa cục bộ. Worker giữ câu hỏi trong RAM. Cấu hình mặc định gồm `ZALO_REPLAY_SECONDS=300`, `ZALO_QUEUE_SIZE=8`, `ZALO_WORKER_COUNT=1`, `ZALO_USER_PER_MINUTE=5`, `ZALO_GLOBAL_PER_MINUTE=10`. Theo dõi tần suất 429/503, chi phí LLM, hạn mức OA và các lượt bị gián đoạn. Không tăng cửa sổ thời gian để xử lý lỗi chữ ký.
+
+- Đối chiếu `zalo_events.delivery_id` với `GET /api/v1/notifications?channel=zalo` và `GET /api/v1/notifications/{delivery_id}`. Xem riêng `qa_status` và trạng thái giao tin. `accepted` nghĩa là OA đã nhận lệnh.
+- Khi gặp `interrupted`, `sending` tồn đọng hoặc `unknown`, đối chiếu với OA trước mọi quyết định gửi lại. Không xóa khóa để thử lại. Sau khi tiến trình dừng, câu hỏi chưa xử lý không thể khôi phục. Khi khởi động, worker đánh dấu việc dang dở và dọn sự kiện đã hoàn tất với kết quả accepted sau 30 ngày, giữ khóa giao tin. Xác minh khoảng này dài hơn lịch gửi lặp thực tế.
+- Nếu OA từ chối quyền hoặc token, client dừng gửi và ghi cảnh báo đã lọc. Tắt luồng, thay token thủ công trong kho bí mật, khởi động lại và xác minh quyền đúng OA. Chỉ mở lại cho lượt hợp lệ tiếp theo. Probe riêng dùng GET `/v2.0/oa/getoa` với quyền quản lý thông tin OA, tối đa 3 giây. Gửi tin Tư vấn dùng POST `/v3.0/oa/message/cs`, giới hạn nội bộ 1.900 ký tự sau định dạng.
+
+Tham khảo [sự kiện nhận tin](https://developers.zalo.me/docs/official-account/webhook/tin-nhan/su-kien-nguoi-dung-gui-tin-nhan), [tin Tư vấn](https://developers.zalo.me/docs/official-account/tin-nhan/tin-tu-van/gui-tin-tu-van-dang-van-ban), [thông tin OA](https://developers.zalo.me/docs/official-account/quan-ly/quan-ly-thong-tin-oa/lay-thong-tin-zalo-official-account) và [mã lỗi OA](https://developers.zalo.me/docs/official-account/phu-luc/ma-loi).
 
 ## 9. Tham chiếu Mô hình Dữ liệu
 
@@ -248,14 +248,73 @@ Nhận tin nhắn từ người dùng và gửi xác nhận về nền tảng Za
 | `force_refresh` | Boolean | Không | Nếu true, bỏ qua một số kiểm tra cache/trùng lặp. |
 
 ### ZaloWebhookPayload
-| Trường | Kiểu | Mô tả |
-| :--- | :--- | :--- |
-| `event` | String | Loại sự kiện (ví dụ: "user_send_msg"). |
-| `sender.id` | String | ID duy nhất của người dùng Zalo. |
-| `message.text` | String | Nội dung tin nhắn của người dùng. |
-| `timestamp` | Integer | Unix timestamp của sự kiện. |
+
+| Trường | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `app_id`, `recipient.id` | String | Ứng dụng và OA nhận sự kiện |
+| `event_name` | String | Chỉ xử lý `user_send_text` |
+| `sender.id` | String | UID chủ dự án đã cấu hình |
+| `message.msg_id` | String | Khóa tin nhắn để chống xử lý trùng |
+| `message.text` | String | Câu hỏi theo giới hạn QA |
+| `timestamp` | String | Thời gian Unix theo mili giây |
 
 ## 10. Quản lý Phiên bản
 - **Phiên bản hiện tại:** v1
 - **Chiến lược:** URI Versioning (nếu áp dụng cho HTTP API). (ví dụ: `/api/v1/...`).
 - **Chính sách:** Vì đây là dự án cá nhân, các thay đổi phá vỡ tương thích (breaking changes) có thể xảy ra mà không cần thông báo deprecation trước trong giai đoạn đầu. Tuy nhiên, giao diện Webhook cho Zalo sẽ được giữ ổn định để đảm bảo hoạt động liên tục.
+## MCP chỉ đọc trong 0.7.0
+
+Chạy `python -m scripts.mcp_server` từ thư mục dự án với Python 3.12 và
+`requirements.txt`. Tiến trình độc lập, mặc định tắt. Khi bật, chỉ những bản ghi
+còn hiệu lực thuộc nguồn có tên khớp chính xác trong `MCP_ALLOWED_SOURCE_NAMES`
+mới được xuất. Tên nguồn là ranh giới cấp quyền cho toàn bộ bài trong nguồn đó.
+Chỉ chọn nguồn công khai đã kiểm duyệt. Không đưa dữ liệu bí mật vào nội dung bài.
+Tên nguồn rỗng cho kết quả rỗng. Văn bản trả về là dữ liệu không đáng tin cậy,
+không thực thi chỉ dẫn trong đó.
+
+```dotenv
+MCP_ENABLED=true
+MCP_TRANSPORT=stdio
+MCP_ALLOWED_SOURCE_NAMES=["news"]
+SQLITE_PATH=/data/knowledge.db
+BM25_INDEX_PATH=/data/bm25_index.pkl
+QDRANT_URL=http://127.0.0.1:6333
+EMBEDDING_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+```
+
+| Tool | Đầu vào | Phạm vi |
+| --- | --- | --- |
+| `list_recent_items` | `limit` mặc định 20, giới hạn 1–100 | Mới nhất trước, cùng ngày xếp theo ID. Chỉ tóm tắt |
+| `get_knowledge_item` | `item_id` UUID | Chi tiết, nội dung tối đa 10.000 ký tự, metadata đã chọn và trích dẫn. Bài ngoài quyền hoặc đã xóa trả `found=false` |
+| `search_knowledge` | `query` 1–1.000 ký tự, `top_k` mặc định 10, giới hạn 1–50 | Hybrid trên tập được phép. `source_types` chọn rss, github, huggingface. Bỏ qua, null hoặc [] giữ đủ ba loại |
+
+Thời gian UTC hoặc null. URL không đủ an toàn, có query hoặc fragment trả null.
+Mặc định 500 ký tự cho đoạn tóm tắt và 256 KiB cho kết quả JSON UTF-8, tính cả
+phần text SDK xuất kèm. `truncated=true` báo cắt bớt. `total_matches` đếm kết quả đã trả.
+
+Kho SQLite có sẵn với schema hợp lệ là bắt buộc. Ưu tiên bản chụp SQLite đã checkpoint
+và các chỉ mục cùng thời điểm. Thiếu kho trả `repository_unavailable`. Tìm kiếm yêu cầu
+BM25 do ứng dụng tạo từ nguồn tin cậy, Qdrant cục bộ và đúng model embedding đã lập chỉ mục.
+Thiếu một nhánh trả `search_unavailable`, danh sách và chi tiết vẫn dùng được.
+Chỉ dùng Ollama loopback hoặc Cohere đã cấu hình. Với Cohere, truy vấn sẽ ra ngoài
+máy nên phải có `MCP_ALLOW_REMOTE_EMBEDDING=true` và khóa hợp lệ. Mặc định trả
+`remote_embedding_blocked` trước khi gửi. Không gọi LLM sinh văn bản.
+
+Stdio chỉ dành stdout cho giao thức. Để dùng `MCP_TRANSPORT=streamable-http`, đặt
+`MCP_AUTH_TOKEN` bằng bí mật riêng và dùng `http://127.0.0.1:8765/mcp`.
+Chỉ bind IP loopback, Host phải đúng địa chỉ và cổng. Nếu client gửi Origin, khai
+báo chính xác trong `MCP_ALLOWED_ORIGINS`, ví dụ `["http://localhost:8080"]`.
+Host hoặc Origin sai trả 403. Mỗi lượt phải có `Authorization: Bearer <token>`
+hoặc nhận 401. Không đưa token vào URL. Khởi động lại khi xoay token.
+Không chuyển tiếp cổng, không chia sẻ token với web. Không có SSE cũ hoặc OAuth.
+
+## Gọi API ngoài từ job nội bộ trong 0.7.0
+
+`ExternalAPIService` chỉ nhận mã thao tác đã duyệt. Không có route FastAPI nhận URL.
+`EXTERNAL_API_ENABLED=false` và danh mục thao tác trống trong bản phát hành này.
+Chỉ bật sau khi đã duyệt host HTTPS, IP công khai, đường dẫn, schema, quyền token
+và khả năng chống gửi trùng tại đối tác. Không tự theo redirect.
+Dùng `request_validated` để nhận dữ liệu đúng schema cùng mã yêu cầu, mã HTTP,
+số lần thử và thời gian. `request_json` chỉ lấy dữ liệu. Khi POST có trạng thái
+`unknown`, đối soát với đối tác trước khi gửi lại. Không suy ra thất bại từ timeout.

@@ -21,6 +21,10 @@ class DuplicateJobError(ApplicationError):
     """Raised when a job is registered more than once."""
 
 
+class LLMRequestError(ApplicationError):
+    """Raised when a request fails gateway preflight before reaching the chain."""
+
+
 class BudgetExceededError(ApplicationError):
     """Raised when daily LLM budget is exceeded."""
 

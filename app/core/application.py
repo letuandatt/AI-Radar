@@ -258,7 +258,8 @@ def _init_llm_chain():
     Returns:
         LLMProviderChain built from settings.
     """
-    return create_llm_chain(get_settings())
+    assert _registry is not None
+    return create_llm_chain(get_settings(), initializer=_registry.get_component("repository"))
 
 
 def _shutdown_llm_chain(llm_chain) -> None:
@@ -371,8 +372,11 @@ def _shutdown_qa(service) -> None:
 
 def _init_web():
     """Start the optional web adapter after all of its dependencies."""
+    from functools import partial
+
     from app.api.bootstrap import start_web
     from app.api.config import WebConfig
+    from app.services.llm_gateway import create_llm_gateway, read_llm_status
     from app.services.repository.bootstrap import create_manual_llm_chain
 
     config = WebConfig()
@@ -380,15 +384,23 @@ def _init_web():
         return None
     assert _registry is not None
     settings = get_settings()
-    manual_chain = create_manual_llm_chain(
-        settings, shared_chain=_registry.get_component("llm_chain")
-    )
+    chain = _registry.get_component("llm_chain")
+    manual_chain = None
+    if (
+        chain is not None
+        and settings.groq_api_key.get_secret_value().strip()
+        and settings.groq_model.strip()
+    ):
+        manual_chain = create_manual_llm_chain(settings, shared_chain=chain)
     return start_web(
         _registry.get_component("repository"),
         _registry.get_component("app_service"),
         _registry.get_component("retrieval"),
         config,
+        settings=settings,
         llm_chain=manual_chain,
+        llm=create_llm_gateway(settings, chain) if chain is not None else None,
+        llm_status=partial(read_llm_status, settings, chain) if chain is not None else None,
         qa=_registry.get_component("qa"),
         chat=_registry.get_component("chat"),
         importance_config=settings.importance,

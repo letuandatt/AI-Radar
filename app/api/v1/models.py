@@ -6,6 +6,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.services.digest.models import DigestSection
 from app.services.intelligence.models import IntelligenceDocument
+from app.services.llm_gateway.models import LLMStatus as LLMStatus
+from app.services.llm_gateway.models import LLMUsageSummary as LLMUsageSummary
 from app.services.repository.browse_models import BrowseQuery
 
 

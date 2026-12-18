@@ -7,6 +7,7 @@ from app.integrations.email.template_renderer import TemplateRenderer
 from app.services.digest.models import DailyDigest
 from app.services.digest.organizer import ContentOrganizer
 from app.services.email.models import http_url
+from app.services.notification.models import NotificationMessage
 
 
 def prepared(digest: DailyDigest) -> DailyDigest:
@@ -42,7 +43,7 @@ class ZaloFormatter:
                     + markdown_text(item.summary)
                     + "\n"
                 )
-                if len(body + block) <= 1900:
+                if len(body + block) <= 1820:
                     body += block
                     shown += 1
                     heading_added = True
@@ -64,3 +65,18 @@ class EmailFormatter:
     def format_plain(self, digest: DailyDigest) -> str:
         """Produce the text alternative, retaining source URLs."""
         return TemplateRenderer().render("digest.txt.jinja2", digest=prepared(digest))
+
+
+def digest_message(digest: DailyDigest) -> NotificationMessage:
+    """Render every representation from the same saved snapshot."""
+    formatter = EmailFormatter()
+    return NotificationMessage(
+        notification_id="digest:" + digest.digest_id,
+        kind="digest",
+        digest_date=digest.digest_date,
+        digest_id=digest.digest_id,
+        subject=f"AI-Radar Digest · {digest.digest_date}",
+        markdown=ZaloFormatter().format(digest),
+        html=formatter.format_html(digest),
+        plain=formatter.format_plain(digest),
+    )

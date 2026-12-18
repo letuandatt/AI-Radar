@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("Stage bootstrap: initializing repository at %s", settings.sqlite_path)
         initializer = initialize_knowledge_repository(settings)
         logger.info("Stage bootstrap: creating shared LLM chain")
-        chain = create_llm_chain(settings)
+        chain = create_llm_chain(settings, initializer=initializer)
         if chain.cost_tracker:
             cost_before = chain.cost_tracker.snapshot()
         partial = False
