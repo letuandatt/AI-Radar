@@ -38,3 +38,24 @@ class DigestChannelAdapter:
     def send(self, markdown: str) -> bool:
         logger.info("Legacy digest status=accepted characters=%d", len(markdown))
         return True
+
+
+class UnconfiguredChannel:
+    def __init__(self, name: ChannelName) -> None:
+        self.name = name
+
+    def send(self, message: NotificationMessage, recipient: str) -> ChannelResult:
+        return ChannelResult(status="not_configured", error_code="channel_unavailable")
+
+
+def dispatch(
+    channel: NotificationChannel, message: NotificationMessage, recipient: str
+) -> ChannelResult:
+    """Never infer acceptance from an empty acknowledgement or an adapter exception."""
+    try:
+        result = channel.send(message, recipient)
+        if channel.name != "log" and result.status == "accepted" and not result.provider_message_id:
+            return ChannelResult(status="unknown", error_code="missing_receipt")
+        return result
+    except Exception:
+        return ChannelResult(status="unknown", error_code="channel_interrupted")

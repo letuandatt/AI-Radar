@@ -17,7 +17,12 @@ from app.services.repository.initializer import RepositoryInitializer
 from app.services.trend.identifier import TrendIdentifier
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from app.integrations.llm.provider import LLMProvider
+    from app.services.email.config import EmailConfig
+    from app.services.notification.channels import NotificationChannel
+    from app.services.notification.config import ChannelName
     from app.services.qa import ChatService, QAService
     from app.services.retrieval.retrieval_service import RetrievalService
 
@@ -338,3 +343,42 @@ def create_chat_service(
     from app.services.repository.access_service import RepositoryAccessService
 
     return ChatService(qa_service, RepositoryAccessService(initializer.sqlite_store), settings.qa)
+
+
+def create_notification_channels(
+    settings: Settings,
+    *,
+    email_factory: "Callable[[EmailConfig], NotificationChannel] | None" = None,
+) -> "dict[ChannelName, NotificationChannel]":
+    """Load only enabled adapters. No network probes or credentials in diagnostics."""
+    from app.services.notification.channels import LogNotificationChannel, UnconfiguredChannel
+
+    channels: dict[ChannelName, NotificationChannel] = {}
+    for name in settings.notification.enabled_channels:
+        if name == "log":
+            channels[name] = LogNotificationChannel()
+        elif name == "email" and email_factory is not None:
+            from urllib.parse import urlsplit
+
+            from pydantic_settings import SettingsError
+
+            from app.api.config import WebConfig
+            from app.services.email.config import EmailConfig
+
+            try:
+                config = EmailConfig()
+                config.check_delivery()
+                web = WebConfig()
+                host = urlsplit(config.public_base_url).hostname
+                if (
+                    not web.enabled
+                    or not web.email_callbacks_enabled
+                    or host not in web.allowed_hosts
+                ):
+                    raise ValueError("Email callbacks unavailable")
+                channels[name] = email_factory(config)
+            except (ValueError, SettingsError, OSError):
+                channels[name] = UnconfiguredChannel(name)
+        else:
+            channels[name] = UnconfiguredChannel(name)
+    return channels
