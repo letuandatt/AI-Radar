@@ -27,11 +27,15 @@ import type {
   ChannelPause,
   ChatQueryRequest,
   ChatResponse,
+  Confirmation,
   DeliveryState,
   DigestView,
+  Directory,
+  DirectoryEntry,
   Empty,
   FeedbackRequest,
   ForgotPassword202,
+  History,
   IntegrationState,
   LLMStatus,
   LLMUsageSummary,
@@ -48,11 +52,13 @@ import type {
   RepositoryStatistics,
   Reset,
   RetrievalResponse,
+  RoleChange,
   SearchRequest,
   SessionView,
   SourceFacet,
   SourceHealth,
   Status,
+  StatusChange,
   UISchema,
   UserFeedback,
   UserPreferences,
@@ -61,17 +67,29 @@ import type {
 } from './generated';
 
 
+export const getListAccountsResponseMock = (overrideResponse: Partial<Extract<Directory, object>> = {}): Directory => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const)})), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), ...overrideResponse})
+
+export const getRevokeAccountSessionsResponseMock = (overrideResponse: Partial<Extract<DirectoryEntry, object>> = {}): DirectoryEntry => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const), ...overrideResponse})
+
+export const getSetAccountRoleResponseMock = (overrideResponse: Partial<Extract<DirectoryEntry, object>> = {}): DirectoryEntry => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const), ...overrideResponse})
+
+export const getSetAccountStatusResponseMock = (overrideResponse: Partial<Extract<DirectoryEntry, object>> = {}): DirectoryEntry => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const), ...overrideResponse})
+
 export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({attempts: faker.number.int(), cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), start: faker.date.past().toISOString().slice(0, 19) + 'Z', tokens: faker.number.int()})))
 
 export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
+export const getListSecurityEventsResponseMock = (overrideResponse: Partial<Extract<History, object>> = {}): History => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({action: faker.string.alpha({length: {min: 10, max: 20}}), actor_id: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), new_value: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), occurred_at: faker.date.past().toISOString().slice(0, 19) + 'Z', old_value: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), outcome: faker.string.alpha({length: {min: 10, max: 20}}), request_id: faker.string.alpha({length: {min: 10, max: 20}}), target_id: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,])})), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), ...overrideResponse})
+
 export const getForgotPasswordResponseMock = (): ForgotPassword202 => ({
         [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
       })
 
 export const getLoginAccountResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
+
+export const getReauthenticateResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
 
 export const getRegisterAccountResponseMock = (): RegisterAccount202 => ({
         [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
@@ -154,6 +172,54 @@ export const getGetStatisticsResponseMock = (overrideResponse: Partial<Extract<R
       }, undefined]), last_updated: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), total_items: faker.number.int(), ...overrideResponse})
 
 
+export const getListAccountsMockHandler = (overrideResponse?: Directory | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Directory> | Directory), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/admin/accounts', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListAccountsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getRevokeAccountSessionsMockHandler = (overrideResponse?: DirectoryEntry | ((info: Parameters<HttpResponseResolver<{ accountId: string }, Empty>>[0]) => Promise<DirectoryEntry> | DirectoryEntry), options?: RequestHandlerOptions) => {
+  return http.post<{ accountId: string }, Empty>('*/api/v1/admin/accounts/:accountId/revoke-sessions', async (info: Parameters<HttpResponseResolver<{ accountId: string }, Empty>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRevokeAccountSessionsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetAccountRoleMockHandler = (overrideResponse?: DirectoryEntry | ((info: Parameters<HttpResponseResolver<{ accountId: string }, RoleChange>>[0]) => Promise<DirectoryEntry> | DirectoryEntry), options?: RequestHandlerOptions) => {
+  return http.put<{ accountId: string }, RoleChange>('*/api/v1/admin/accounts/:accountId/role', async (info: Parameters<HttpResponseResolver<{ accountId: string }, RoleChange>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetAccountRoleResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetAccountStatusMockHandler = (overrideResponse?: DirectoryEntry | ((info: Parameters<HttpResponseResolver<{ accountId: string }, StatusChange>>[0]) => Promise<DirectoryEntry> | DirectoryEntry), options?: RequestHandlerOptions) => {
+  return http.put<{ accountId: string }, StatusChange>('*/api/v1/admin/accounts/:accountId/status', async (info: Parameters<HttpResponseResolver<{ accountId: string }, StatusChange>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetAccountStatusResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getGetAdminActivityMockHandler = (overrideResponse?: ActivityBucket[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ActivityBucket[]> | ActivityBucket[]), options?: RequestHandlerOptions) => {
   return http.get('*/api/v1/admin/activity', async (info: Parameters<HttpResponseResolver>[0]) => {
 
@@ -185,6 +251,18 @@ export const getSetChannelPauseMockHandler = (overrideResponse?: IntegrationStat
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetChannelPauseResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListSecurityEventsMockHandler = (overrideResponse?: History | ((info: Parameters<HttpResponseResolver>[0]) => Promise<History> | History), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/admin/security-events', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListSecurityEventsResponseMock(),
       { status: 200
       })
   }, options)
@@ -230,6 +308,18 @@ export const getLogoutAllSessionsMockHandler = (overrideResponse?: void | ((info
 
     return new HttpResponse(null,
       { status: 204
+      })
+  }, options)
+}
+
+export const getReauthenticateMockHandler = (overrideResponse?: SessionView | ((info: Parameters<HttpResponseResolver<PathParams, Confirmation>>[0]) => Promise<SessionView> | SessionView), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Confirmation>('*/api/v1/auth/reauthenticate', async (info: Parameters<HttpResponseResolver<PathParams, Confirmation>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getReauthenticateResponseMock(),
+      { status: 200
       })
   }, options)
 }
@@ -626,13 +716,19 @@ export const getGetStatisticsMockHandler = (overrideResponse?: RepositoryStatist
   }, options)
 }
 export const getAIRadarMock = () => [
+  getListAccountsMockHandler(),
+  getRevokeAccountSessionsMockHandler(),
+  getSetAccountRoleMockHandler(),
+  getSetAccountStatusMockHandler(),
   getGetAdminActivityMockHandler(),
   getGetAdminIntegrationsMockHandler(),
   getSetChannelPauseMockHandler(),
+  getListSecurityEventsMockHandler(),
   getForgotPasswordMockHandler(),
   getLoginAccountMockHandler(),
   getLogoutAccountMockHandler(),
   getLogoutAllSessionsMockHandler(),
+  getReauthenticateMockHandler(),
   getRegisterAccountMockHandler(),
   getResetPasswordMockHandler(),
   getGetWebSessionMockHandler(),

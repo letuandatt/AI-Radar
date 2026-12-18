@@ -7,6 +7,7 @@ import { useTheme } from '../../theme';
 import { ChatWidget } from '../chat/ChatWidget';
 
 export function Header({ admin = false, accounts = false }: { admin?: boolean; accounts?: boolean }) {
+  const { viewer } = useAccess();
   const { theme, toggle } = useTheme();
 
   return (
@@ -23,6 +24,7 @@ export function Header({ admin = false, accounts = false }: { admin?: boolean; a
           <NavLink to="/admin" end>AI monitoring</NavLink>
           <NavLink to="/admin/notifications">Notifications</NavLink>
           <NavLink to="/admin/integrations">Integrations</NavLink>
+          {viewer?.permissions.includes('accounts.manage') && <NavLink to="/admin/accounts">Accounts</NavLink>}
         </nav>
       ) : (
         <nav aria-label="Main navigation">

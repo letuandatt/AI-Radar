@@ -254,6 +254,14 @@ export interface Citation {
   title: string;
 }
 
+export interface Confirmation {
+  /**
+     * @minLength 15
+     * @maxLength 128
+     */
+  current_password: string;
+}
+
 export type ContentBlockKind = typeof ContentBlockKind[keyof typeof ContentBlockKind];
 
 
@@ -479,7 +487,48 @@ export interface DigestView {
   total_items: number;
 }
 
+export type DirectoryEntryRole = typeof DirectoryEntryRole[keyof typeof DirectoryEntryRole];
+
+
+export const DirectoryEntryRole = {
+  user: 'user',
+  admin: 'admin',
+} as const;
+
+export type DirectoryEntryStatus = typeof DirectoryEntryStatus[keyof typeof DirectoryEntryStatus];
+
+
+export const DirectoryEntryStatus = {
+  active: 'active',
+  disabled: 'disabled',
+} as const;
+
+export interface DirectoryEntry {
+  created_at: string;
+  display_name: string;
+  id: string;
+  masked_email: string;
+  role: DirectoryEntryRole;
+  status: DirectoryEntryStatus;
+}
+
+export interface Directory {
+  items: DirectoryEntry[];
+  next_cursor: string | null;
+}
+
 export interface Empty { [key: string]: unknown }
+
+export interface Event {
+  action: string;
+  actor_id: string | null;
+  new_value: string | null;
+  occurred_at: string;
+  old_value: string | null;
+  outcome: string;
+  request_id: string;
+  target_id: string | null;
+}
 
 export type FeedbackRequestRating = typeof FeedbackRequestRating[keyof typeof FeedbackRequestRating] | null;
 
@@ -508,6 +557,11 @@ export interface ValidationError {
 
 export interface HTTPValidationError {
   detail?: ValidationError[];
+}
+
+export interface History {
+  items: Event[];
+  next_cursor: string | null;
 }
 
 export type IntegrationStateEnabledChannelsItem = typeof IntegrationStateEnabledChannelsItem[keyof typeof IntegrationStateEnabledChannelsItem];
@@ -839,6 +893,18 @@ export interface RetrievalResponse {
   total_matches?: number;
 }
 
+export type RoleChangeRole = typeof RoleChangeRole[keyof typeof RoleChangeRole];
+
+
+export const RoleChangeRole = {
+  user: 'user',
+  admin: 'admin',
+} as const;
+
+export interface RoleChange {
+  role: RoleChangeRole;
+}
+
 export type SchemaFieldRenderer = typeof SchemaFieldRenderer[keyof typeof SchemaFieldRenderer];
 
 
@@ -948,6 +1014,18 @@ export interface Status {
   status: StatusStatus;
 }
 
+export type StatusChangeStatus = typeof StatusChangeStatus[keyof typeof StatusChangeStatus];
+
+
+export const StatusChangeStatus = {
+  active: 'active',
+  disabled: 'disabled',
+} as const;
+
+export interface StatusChange {
+  status: StatusChangeStatus;
+}
+
 /**
  * One vote per distinct normalized topic per live article.
  */
@@ -1006,6 +1084,33 @@ export interface Verify {
   token: string;
 }
 
+export type ListAccountsParams = {
+role?: ListAccountsRole;
+status?: ListAccountsStatus;
+cursor?: string | null;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+};
+
+export type ListAccountsRole = typeof ListAccountsRole[keyof typeof ListAccountsRole] | null;
+
+
+export const ListAccountsRole = {
+  user: 'user',
+  admin: 'admin',
+} as const;
+
+export type ListAccountsStatus = typeof ListAccountsStatus[keyof typeof ListAccountsStatus] | null;
+
+
+export const ListAccountsStatus = {
+  active: 'active',
+  disabled: 'disabled',
+} as const;
+
 export type GetAdminActivityParams = {
 /**
  * @minimum 1
@@ -1013,6 +1118,26 @@ export type GetAdminActivityParams = {
  */
 days?: number;
 };
+
+export type ListSecurityEventsParams = {
+day?: string | null;
+action?: string | null;
+outcome?: ListSecurityEventsOutcome;
+cursor?: string | null;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+};
+
+export type ListSecurityEventsOutcome = typeof ListSecurityEventsOutcome[keyof typeof ListSecurityEventsOutcome] | null;
+
+
+export const ListSecurityEventsOutcome = {
+  ok: 'ok',
+  denied: 'denied',
+} as const;
 
 export type ForgotPassword202 = {[key: string]: string};
 
@@ -1162,6 +1287,381 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListAccountsUrl = (params?: ListAccountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/admin/accounts?${stringifiedParams}` : `/api/v1/admin/accounts`
+}
+
+/**
+ * @summary Directory
+ */
+export const listAccounts = async (params?: ListAccountsParams, options?: Parameters<typeof apiFetch>[1]): Promise<Directory> => {
+
+  return apiFetch<Directory>(getListAccountsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAccountsQueryKey = (params?: ListAccountsParams,) => {
+    return [
+    `/api/v1/admin/accounts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listAccounts>>, TError = HTTPValidationError>(params?: ListAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAccountsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAccounts>>> = ({ signal }) => listAccounts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAccounts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listAccounts>>>
+export type ListAccountsQueryError = HTTPValidationError
+
+
+export function useListAccounts<TData = Awaited<ReturnType<typeof listAccounts>>, TError = HTTPValidationError>(
+ params: undefined |  ListAccountsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAccounts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof listAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAccounts<TData = Awaited<ReturnType<typeof listAccounts>>, TError = HTTPValidationError>(
+ params?: ListAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAccounts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof listAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAccounts<TData = Awaited<ReturnType<typeof listAccounts>>, TError = HTTPValidationError>(
+ params?: ListAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Directory
+ */
+
+export function useListAccounts<TData = Awaited<ReturnType<typeof listAccounts>>, TError = HTTPValidationError>(
+ params?: ListAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAccountsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRevokeAccountSessionsUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/v1/admin/accounts/${accountId}/revoke-sessions`
+}
+
+/**
+ * @summary Revoke
+ */
+export const revokeAccountSessions = async (accountId: string,
+    empty: Empty, options?: Parameters<typeof apiFetch>[1]): Promise<DirectoryEntry> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DirectoryEntry>(getRevokeAccountSessionsUrl(accountId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(empty)
+  }
+);}
+
+
+
+
+
+export const getRevokeAccountSessionsMutationKey = () => ['revokeAccountSessions'] as const;
+
+export const getRevokeAccountSessionsMutationOptions = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeAccountSessions>>, TError,RevokeAccountSessionsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeAccountSessions>>, TError,RevokeAccountSessionsMutationVariables, TContext> => {
+
+const mutationKey = getRevokeAccountSessionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeAccountSessions>>, RevokeAccountSessionsMutationVariables> = (props) => {
+          const {accountId,data} = props ?? {};
+
+          return  revokeAccountSessions(accountId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeAccountSessionsMutationResult = NonNullable<Awaited<ReturnType<typeof revokeAccountSessions>>>
+    export type RevokeAccountSessionsMutationBody = Empty
+    export type RevokeAccountSessionsMutationError = HTTPValidationError
+    export type RevokeAccountSessionsMutationVariables = {accountId: string;data: Empty}
+
+    /**
+ * @summary Revoke
+ */
+export const useRevokeAccountSessions = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeAccountSessions>>, TError,RevokeAccountSessionsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeAccountSessions>>,
+        TError,
+        RevokeAccountSessionsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeAccountSessionsMutationOptions(options), queryClient);
+    }
+
+export const getSetAccountRoleUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/v1/admin/accounts/${accountId}/role`
+}
+
+/**
+ * @summary Role
+ */
+export const setAccountRole = async (accountId: string,
+    roleChange: RoleChange, options?: Parameters<typeof apiFetch>[1]): Promise<DirectoryEntry> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DirectoryEntry>(getSetAccountRoleUrl(accountId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(roleChange)
+  }
+);}
+
+
+
+
+
+export const getSetAccountRoleMutationKey = () => ['setAccountRole'] as const;
+
+export const getSetAccountRoleMutationOptions = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAccountRole>>, TError,SetAccountRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setAccountRole>>, TError,SetAccountRoleMutationVariables, TContext> => {
+
+const mutationKey = getSetAccountRoleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setAccountRole>>, SetAccountRoleMutationVariables> = (props) => {
+          const {accountId,data} = props ?? {};
+
+          return  setAccountRole(accountId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetAccountRoleMutationResult = NonNullable<Awaited<ReturnType<typeof setAccountRole>>>
+    export type SetAccountRoleMutationBody = RoleChange
+    export type SetAccountRoleMutationError = HTTPValidationError
+    export type SetAccountRoleMutationVariables = {accountId: string;data: RoleChange}
+
+    /**
+ * @summary Role
+ */
+export const useSetAccountRole = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAccountRole>>, TError,SetAccountRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setAccountRole>>,
+        TError,
+        SetAccountRoleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetAccountRoleMutationOptions(options), queryClient);
+    }
+
+export const getSetAccountStatusUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/v1/admin/accounts/${accountId}/status`
+}
+
+/**
+ * @summary Status
+ */
+export const setAccountStatus = async (accountId: string,
+    statusChange: StatusChange, options?: Parameters<typeof apiFetch>[1]): Promise<DirectoryEntry> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DirectoryEntry>(getSetAccountStatusUrl(accountId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(statusChange)
+  }
+);}
+
+
+
+
+
+export const getSetAccountStatusMutationKey = () => ['setAccountStatus'] as const;
+
+export const getSetAccountStatusMutationOptions = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAccountStatus>>, TError,SetAccountStatusMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setAccountStatus>>, TError,SetAccountStatusMutationVariables, TContext> => {
+
+const mutationKey = getSetAccountStatusMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setAccountStatus>>, SetAccountStatusMutationVariables> = (props) => {
+          const {accountId,data} = props ?? {};
+
+          return  setAccountStatus(accountId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetAccountStatusMutationResult = NonNullable<Awaited<ReturnType<typeof setAccountStatus>>>
+    export type SetAccountStatusMutationBody = StatusChange
+    export type SetAccountStatusMutationError = HTTPValidationError
+    export type SetAccountStatusMutationVariables = {accountId: string;data: StatusChange}
+
+    /**
+ * @summary Status
+ */
+export const useSetAccountStatus = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAccountStatus>>, TError,SetAccountStatusMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setAccountStatus>>,
+        TError,
+        SetAccountStatusMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetAccountStatusMutationOptions(options), queryClient);
+    }
 
 export const getGetAdminActivityUrl = (params?: GetAdminActivityParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1462,6 +1962,114 @@ export const useSetChannelPause = <TError = ApiError,
       > => {
       return useMutation(getSetChannelPauseMutationOptions(options), queryClient);
     }
+
+export const getListSecurityEventsUrl = (params?: ListSecurityEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/admin/security-events?${stringifiedParams}` : `/api/v1/admin/security-events`
+}
+
+/**
+ * @summary Events
+ */
+export const listSecurityEvents = async (params?: ListSecurityEventsParams, options?: Parameters<typeof apiFetch>[1]): Promise<History> => {
+
+  return apiFetch<History>(getListSecurityEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSecurityEventsQueryKey = (params?: ListSecurityEventsParams,) => {
+    return [
+    `/api/v1/admin/security-events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSecurityEventsQueryOptions = <TData = Awaited<ReturnType<typeof listSecurityEvents>>, TError = HTTPValidationError>(params?: ListSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSecurityEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSecurityEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSecurityEvents>>> = ({ signal }) => listSecurityEvents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSecurityEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSecurityEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listSecurityEvents>>>
+export type ListSecurityEventsQueryError = HTTPValidationError
+
+
+export function useListSecurityEvents<TData = Awaited<ReturnType<typeof listSecurityEvents>>, TError = HTTPValidationError>(
+ params: undefined |  ListSecurityEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSecurityEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecurityEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listSecurityEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSecurityEvents<TData = Awaited<ReturnType<typeof listSecurityEvents>>, TError = HTTPValidationError>(
+ params?: ListSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSecurityEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecurityEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listSecurityEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSecurityEvents<TData = Awaited<ReturnType<typeof listSecurityEvents>>, TError = HTTPValidationError>(
+ params?: ListSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSecurityEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Events
+ */
+
+export function useListSecurityEvents<TData = Awaited<ReturnType<typeof listSecurityEvents>>, TError = HTTPValidationError>(
+ params?: ListSecurityEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSecurityEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSecurityEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getForgotPasswordUrl = () => {
 
@@ -1813,6 +2421,94 @@ export const useLogoutAllSessions = <TError = ApiError,
         TContext
       > => {
       return useMutation(getLogoutAllSessionsMutationOptions(options), queryClient);
+    }
+
+export const getReauthenticateUrl = () => {
+
+
+
+
+  return `/api/v1/auth/reauthenticate`
+}
+
+/**
+ * @summary Confirm
+ */
+export const reauthenticate = async (confirmation: Confirmation, options?: Parameters<typeof apiFetch>[1]): Promise<SessionView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SessionView>(getReauthenticateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(confirmation)
+  }
+);}
+
+
+
+
+
+export const getReauthenticateMutationKey = () => ['reauthenticate'] as const;
+
+export const getReauthenticateMutationOptions = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticate>>, TError,ReauthenticateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reauthenticate>>, TError,ReauthenticateMutationVariables, TContext> => {
+
+const mutationKey = getReauthenticateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reauthenticate>>, ReauthenticateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reauthenticate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReauthenticateMutationResult = NonNullable<Awaited<ReturnType<typeof reauthenticate>>>
+    export type ReauthenticateMutationBody = Confirmation
+    export type ReauthenticateMutationError = ApiError
+    export type ReauthenticateMutationVariables = {data: Confirmation}
+
+    /**
+ * @summary Confirm
+ */
+export const useReauthenticate = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticate>>, TError,ReauthenticateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reauthenticate>>,
+        TError,
+        ReauthenticateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReauthenticateMutationOptions(options), queryClient);
     }
 
 export const getRegisterAccountUrl = () => {

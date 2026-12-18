@@ -1,4 +1,4 @@
-import { Identity } from '../../identity';
+import { Identity, Rotation } from '../../identity';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -123,7 +123,7 @@ export function SessionGate({ children, verification = '' }: {
     return <Navigate replace to={state.viewer ? '/settings' : '/login'} />;
   }
   if (!/^\/(login|register|verify-email|forgot-password|reset-password|settings)\/?$/i.test(pathname)) {
-    return <Identity.Provider value={state} key={state.viewer?.id ?? 'guest'}>{children}</Identity.Provider>;
+    return <Rotation.Provider value={change}><Identity.Provider value={state} key={state.viewer?.id ?? 'guest'}>{children}</Identity.Provider></Rotation.Provider>;
   }
   const next = new URLSearchParams(search).get('next');
   const destination = next && /^\/(?:settings|knowledge\/[a-zA-Z0-9_-]{1,128})?$/.test(next)

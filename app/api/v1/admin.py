@@ -139,7 +139,27 @@ def set_channel_pause(
         raise HTTPException(503, "Configuration unavailable")
     if channel not in bound.notifications.policy.enabled_channels:
         raise HTTPException(409, "Channel disabled by operator")
+    guard = write_guard(request, "integrations.write")
+    actor = principal(request)
+
+    def authorize_change(db):
+        if guard and actor:
+            guard(db)
+            old = bool(
+                db.execute(
+                    "SELECT 1 FROM notification_pauses WHERE channel=?", (channel,)
+                ).fetchone()
+            )
+            if old != change.paused:
+                request.app.state.identity.audit(
+                    db,
+                    int(request.app.state.accounts.sessions.clock()),
+                    "channel_" + channel,
+                    actor.account_id,
+                    change=("enabled", "paused") if change.paused else ("paused", "enabled"),
+                )
+
     bound.notifications.set_paused(
-        channel, change.paused, guard=write_guard(request, "integrations.write")
+        channel, change.paused, guard=authorize_change if guard else None
     )
     return integrations(request)

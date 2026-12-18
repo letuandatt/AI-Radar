@@ -15,7 +15,10 @@ import type {
   ChatResponse,
   DeliveryState,
   DigestView,
+  Directory,
+  DirectoryEntry,
   ForgotPassword202,
+  History,
   IntegrationState,
   LLMStatus,
   LLMUsageSummary,
@@ -37,17 +40,29 @@ import type {
 } from './generated';
 
 
+export const getListAccountsResponseMock = (overrideResponse: Partial<Extract<Directory, object>> = {}): Directory => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const)})), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), ...overrideResponse})
+
+export const getRevokeAccountSessionsResponseMock = (overrideResponse: Partial<Extract<DirectoryEntry, object>> = {}): DirectoryEntry => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const), ...overrideResponse})
+
+export const getSetAccountRoleResponseMock = (overrideResponse: Partial<Extract<DirectoryEntry, object>> = {}): DirectoryEntry => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const), ...overrideResponse})
+
+export const getSetAccountStatusResponseMock = (overrideResponse: Partial<Extract<DirectoryEntry, object>> = {}): DirectoryEntry => ({created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), masked_email: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), status: faker.helpers.arrayElement(['active','disabled'] as const), ...overrideResponse})
+
 export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({attempts: faker.number.int(), cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), start: faker.date.past().toISOString().slice(0, 19) + 'Z', tokens: faker.number.int()})))
 
 export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
+export const getListSecurityEventsResponseMock = (overrideResponse: Partial<Extract<History, object>> = {}): History => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({action: faker.string.alpha({length: {min: 10, max: 20}}), actor_id: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), new_value: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), occurred_at: faker.date.past().toISOString().slice(0, 19) + 'Z', old_value: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), outcome: faker.string.alpha({length: {min: 10, max: 20}}), request_id: faker.string.alpha({length: {min: 10, max: 20}}), target_id: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,])})), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), ...overrideResponse})
+
 export const getForgotPasswordResponseMock = (): ForgotPassword202 => ({
         [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
       })
 
 export const getLoginAccountResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
+
+export const getReauthenticateResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
 
 export const getRegisterAccountResponseMock = (): RegisterAccount202 => ({
         [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})

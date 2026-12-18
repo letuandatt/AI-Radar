@@ -207,3 +207,38 @@ def reset_password(request: Request, body: Reset) -> Response:
     if not service.reset(body.token.get_secret_value(), body.new_password.get_secret_value()):
         raise HTTPException(400, "Invalid or expired link")
     return Response(status_code=204)
+
+
+class Confirmation(Empty):
+    current_password: SecretStr = Field(min_length=15, max_length=128)
+
+
+@router.post("/reauthenticate", operation_id="reauthenticate")
+def confirm(request: Request, response: Response, body: Confirmation) -> SessionView:
+    boundary: AccountBoundary = request.app.state.accounts
+    if not boundary:
+        raise HTTPException(404, "Accounts unavailable")
+    sessions = boundary.sessions
+    with sessions.store.connection() as db:
+        address = db.execute(
+            "SELECT email_key FROM accounts WHERE id=?", (request.state.viewer["id"],)
+        ).fetchone()
+    if not address:
+        raise HTTPException(401, "Session required")
+    try:
+        raw = sessions.login(
+            address[0],
+            body.current_password.get_secret_value(),
+            client_ip(request),
+            request.cookies.get(boundary.cookie, ""),
+            reauth=True,
+        )
+    except Limited as exc:
+        raise too_many(exc) from None
+    if not raw:
+        raise HTTPException(400, "Authentication failed")
+    row = sessions.current(raw)
+    if not row:
+        raise HTTPException(401, "Session required")
+    boundary.set(response, boundary.cookie, raw)
+    return present(request, response, row, raw)

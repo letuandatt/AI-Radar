@@ -6,6 +6,8 @@ PUBLIC = frozenset({"health.read", "content.read", "digest.read", "search.read",
 MEMBER = PUBLIC | {"profile.self", "feedback.self", "chat.ask", "search.semantic"}
 ADMIN = MEMBER | {
     "operations.read",
+    "accounts.manage",
+    "audit.read",
     "knowledge.add",
     "monitoring.read",
     "deliveries.read",
@@ -16,6 +18,12 @@ GRANTS = {"guest": PUBLIC, "user": MEMBER, "admin": ADMIN}
 
 # Keys must be actual FastAPI route templates, including method.
 POLICY = {
+    ("GET", "/admin/accounts"): "accounts.manage",
+    ("PUT", "/admin/accounts/{account_id}/role"): "accounts.manage",
+    ("PUT", "/admin/accounts/{account_id}/status"): "accounts.manage",
+    ("POST", "/admin/accounts/{account_id}/revoke-sessions"): "accounts.manage",
+    ("GET", "/admin/security-events"): "audit.read",
+    ("POST", "/auth/reauthenticate"): "profile.self",
     ("GET", "/me/profile"): "profile.self",
     ("PUT", "/me/profile"): "profile.self",
     ("PUT", "/me/password"): "profile.self",
