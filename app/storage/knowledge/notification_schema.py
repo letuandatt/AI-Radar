@@ -23,6 +23,9 @@ CREATE INDEX IF NOT EXISTS idx_notification_deliveries_created
     ON notification_deliveries(created_at DESC, delivery_id);
 CREATE INDEX IF NOT EXISTS idx_notification_deliveries_notification
     ON notification_deliveries(notification_id);
+CREATE TABLE IF NOT EXISTS notification_pauses (
+    channel TEXT PRIMARY KEY CHECK (channel IN ('log','email','zalo'))
+);
 CREATE TABLE IF NOT EXISTS digest_publications (
     digest_date TEXT PRIMARY KEY,
     digest_id TEXT NOT NULL,

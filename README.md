@@ -84,6 +84,7 @@ The web interface currently includes:
 - **Daily digest:** browse saved editions; opening the page does not generate or send a digest.
 - **Ask AI** opens a chat about your collection. From an article, select **Ask AI about this** to pin the article as source K1. Open a citation to read the source.
 - **Your space** lets you choose a theme and switch between streaming and complete chat responses.
+- **Admin dashboard** opens from **Your space → Open dashboard** or `/admin`. Track AI usage, filter delivery history and review integrations. [Channel controls](docs/API.md#74-admin-dashboard) require web authentication and affect future notification jobs.
 
 Run the interface locally using [Getting Started](#-getting-started).
 

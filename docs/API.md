@@ -199,6 +199,28 @@ Máy chủ trả JSON có trường `detail`. Sau khi gửi `meta`, lỗi xử l
 
 Phản hồi dùng `Cache-Control: no-store`. API không trả prompt, nội dung ngữ cảnh nội bộ hay chi tiết ngoại lệ.
 
+### 7.4 Admin dashboard
+
+Mở **Your space → Open dashboard** hoặc vào `/admin`. Trang dùng chung cơ chế
+xác thực của web. Khi chạy cục bộ không đăng nhập, dashboard chỉ cho xem.
+Khi đặt cả `WEB_USERNAME` và `WEB_PASSWORD` (ít nhất 16 ký tự) trong `.env.web`,
+mọi người có thông tin đăng nhập này đều có quyền điều khiển kênh.
+Chỉ chia sẻ tài khoản với người vận hành.
+
+| API | Chức năng |
+| --- | --- |
+| `GET /api/v1/admin/activity?days=7` | Tổng hợp token, chi phí USD, số lần gọi và số lỗi từ nhật ký SQLite. Nhận 1–30 ngày, mặc định 7. Với 1 ngày, chia theo giờ. Các khoảng khác chia theo ngày. Thời điểm bắt đầu mỗi khoảng dùng UTC. |
+| `GET /api/v1/admin/integrations` | Trả về giới hạn, cấu hình web khi khởi động, kênh được phép, kênh tạm dừng và quyền sửa. Không trả khóa bí mật hay kiểm tra kết nối trực tiếp với nhà cung cấp. |
+| `PUT /api/v1/admin/integrations/{channel}` | Gửi JSON `{"paused":true}` để tạm dừng hoặc `{"paused":false}` để tiếp tục. Cần đăng nhập, `Origin` hợp lệ và `Content-Type: application/json`. Kênh `email`, `zalo` hoặc `log` nằm ngoài `NOTIFICATION_ENABLED_CHANNELS` sẽ trả 409. |
+
+AI Monitoring hiển thị riêng ngân sách hôm nay của tiến trình web và lịch sử
+AI trong khoảng đã chọn. Notification Center lọc theo ngày tạo (UTC), kênh,
+loại và trạng thái. Trạng thái `accepted` chỉ xác nhận nhà cung cấp đã nhận yêu cầu.
+
+Trạng thái tạm dừng được lưu trong SQLite. Web và tiến trình gửi cần dùng chung
+`SQLITE_PATH`. Thay đổi có hiệu lực khi tác vụ thông báo tiếp theo khởi tạo dịch vụ,
+không hủy lượt gửi đang chạy và không thay đổi phản hồi webhook.
+
 ## 8. Webhooks
 
 ### 8.1 Hỏi đáp qua Zalo OA

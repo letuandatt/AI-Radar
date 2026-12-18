@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 
 import { AppLayout } from './components/layout/AppLayout';
@@ -9,6 +9,8 @@ import { KnowledgePage } from './pages/KnowledgePage';
 import { KnowledgeDetailPage } from './pages/KnowledgeDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DigestPage } from './pages/DigestPage';
+
+const Admin = lazy(() => import('./pages/admin/Admin'));
 
 export class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -75,6 +77,13 @@ function SettingsPage() {
         <button type="button" role="switch" aria-checked={chatStreaming} aria-labelledby="chat-streaming-label"
           onClick={() => setChatStreaming(!chatStreaming)}><span /></button>
       </div>
+      <div className="preference-card">
+        <div>
+          <h2>Admin dashboard</h2>
+          <p>Review AI usage, notification history and integration settings.</p>
+        </div>
+        <Link to="/admin" className="pill-button">Open dashboard →</Link>
+      </div>
     </section>
   );
 }
@@ -85,6 +94,11 @@ export function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="admin/*" element={
+            <Suspense fallback={<p role="status">Loading dashboard…</p>}>
+              <Admin />
+            </Suspense>
+          } />
 
           <Route
             path="knowledge"

@@ -1,11 +1,11 @@
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Moon, Radio, SlidersHorizontal, Sun } from 'lucide-react';
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { ArrowLeft, Moon, Radio, SlidersHorizontal, Sun } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { useTheme } from '../../theme';
 import { ChatWidget } from '../chat/ChatWidget';
 
-export function Header() {
+export function Header({ admin = false }: { admin?: boolean }) {
   const { theme, toggle } = useTheme();
 
   return (
@@ -17,11 +17,19 @@ export function Header() {
         </span>
       </Link>
 
-      <nav aria-label="Main navigation">
-        <NavLink to="/" end>The feed</NavLink>
-        <NavLink to="/knowledge">Explore</NavLink>
-        <NavLink to="/digest">Daily digest</NavLink>
-      </nav>
+      {admin ? (
+        <nav aria-label="Admin dashboard">
+          <NavLink to="/admin" end>AI monitoring</NavLink>
+          <NavLink to="/admin/notifications">Notifications</NavLink>
+          <NavLink to="/admin/integrations">Integrations</NavLink>
+        </nav>
+      ) : (
+        <nav aria-label="Main navigation">
+          <NavLink to="/" end>The feed</NavLink>
+          <NavLink to="/knowledge">Explore</NavLink>
+          <NavLink to="/digest">Daily digest</NavLink>
+        </nav>
+      )}
 
       <div className="header-actions">
         <button
@@ -32,20 +40,28 @@ export function Header() {
           {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
         </button>
 
-        <Link
-          to="/settings"
-          className="text-link space-link"
-          aria-label="Your space"
-        >
-          <span className="preferences">Your space</span>
-          <SlidersHorizontal size={17} />
-        </Link>
+        {admin ? (
+          <Link to="/" className="text-link space-link" aria-label="Back to feed">
+            <ArrowLeft size={17} />
+            <span className="preferences">Back to feed</span>
+          </Link>
+        ) : (
+          <Link
+            to="/settings"
+            className="text-link space-link"
+            aria-label="Your space"
+          >
+            <span className="preferences">Your space</span>
+            <SlidersHorizontal size={17} />
+          </Link>
+        )}
       </div>
     </header>
   );
 }
 
 export function AppLayout() {
+  const admin = Boolean(useMatch('/admin/*'));
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
 
@@ -61,11 +77,11 @@ export function AppLayout() {
       </a>
 
       <div className="site-shell">
-        <Header />
+        <Header admin={admin} />
 
         {import.meta.env.MODE === 'mock' && (
           <div className="demo-notice">
-            DESIGN PREVIEW · Sample articles, not live news
+            {admin ? 'DESIGN PREVIEW · Sample data' : 'DESIGN PREVIEW · Sample articles, not live news'}
           </div>
         )}
 
@@ -82,7 +98,7 @@ export function AppLayout() {
           <span>Made for the curious.</span>
         </footer>
       </div>
-      <ChatWidget />
+      {!admin && <ChatWidget />}
     </>
   );
 }

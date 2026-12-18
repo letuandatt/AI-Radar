@@ -425,6 +425,11 @@ def create_notification_service(
 
     policy = settings.notification
     store = NotificationStatusStore(settings.sqlite_path, policy)
+    paused = store.paused_channels()
+    if paused:
+        active = [name for name in policy.enabled_channels if name not in paused]
+        policy = policy.model_copy(update={"enabled_channels": active})
+        settings = settings.model_copy(update={"notification": policy})
     subscribers = None
 
     def email(config: "EmailConfig") -> "NotificationChannel":
