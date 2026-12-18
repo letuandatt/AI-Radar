@@ -22,6 +22,21 @@ class SafeServer(FastMCP):
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         # SDK validation errors can include original argument values.
         try:
+            # Reject unknown fields before FastMCP can discard or coerce them.
+            fields = {
+                "search_knowledge": {"query", "source_types", "top_k"},
+                "list_recent_items": {"limit"},
+                "get_knowledge_item": {"item_id"},
+            }
+            if (
+                arguments.keys() - fields[name]
+                or (
+                    arguments.get("source_types") is not None
+                    and not isinstance(arguments["source_types"], list)
+                )
+                or any(type(arguments[k]) is not int for k in ("top_k", "limit") if k in arguments)
+            ):
+                raise ValueError
             return await super().call_tool(name, arguments)
         except Exception:
             raise ToolError("invalid_input") from None

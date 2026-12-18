@@ -262,3 +262,49 @@ Tham khảo [sự kiện nhận tin](https://developers.zalo.me/docs/official-ac
 - **Phiên bản hiện tại:** v1
 - **Chiến lược:** URI Versioning (nếu áp dụng cho HTTP API). (ví dụ: `/api/v1/...`).
 - **Chính sách:** Vì đây là dự án cá nhân, các thay đổi phá vỡ tương thích (breaking changes) có thể xảy ra mà không cần thông báo deprecation trước trong giai đoạn đầu. Tuy nhiên, giao diện Webhook cho Zalo sẽ được giữ ổn định để đảm bảo hoạt động liên tục.
+## MCP chỉ đọc trong 0.7.0
+
+Chạy `python -m scripts.mcp_server` từ thư mục dự án với Python 3.12 và
+`requirements.txt`. Tiến trình độc lập, mặc định tắt. Khi bật, chỉ những bản ghi
+còn hiệu lực thuộc nguồn có tên khớp chính xác trong `MCP_ALLOWED_SOURCE_NAMES`
+mới được xuất. Tên nguồn là ranh giới cấp quyền cho toàn bộ bài trong nguồn đó.
+Chỉ chọn nguồn công khai đã kiểm duyệt. Không đưa dữ liệu bí mật vào nội dung bài.
+Tên nguồn rỗng cho kết quả rỗng. Văn bản trả về là dữ liệu không đáng tin cậy,
+không thực thi chỉ dẫn trong đó.
+
+```dotenv
+MCP_ENABLED=true
+MCP_TRANSPORT=stdio
+MCP_ALLOWED_SOURCE_NAMES=["news"]
+SQLITE_PATH=/data/knowledge.db
+BM25_INDEX_PATH=/data/bm25_index.pkl
+QDRANT_URL=http://127.0.0.1:6333
+EMBEDDING_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+```
+
+| Tool | Đầu vào | Phạm vi |
+| --- | --- | --- |
+| `list_recent_items` | `limit` mặc định 20, giới hạn 1–100 | Mới nhất trước, cùng ngày xếp theo ID. Chỉ tóm tắt |
+| `get_knowledge_item` | `item_id` UUID | Chi tiết, nội dung tối đa 10.000 ký tự, metadata đã chọn và trích dẫn. Bài ngoài quyền hoặc đã xóa trả `found=false` |
+| `search_knowledge` | `query` 1–1.000 ký tự, `top_k` mặc định 10, giới hạn 1–50 | Hybrid trên tập được phép. `source_types` chọn rss, github, huggingface. Bỏ qua, null hoặc [] giữ đủ ba loại |
+
+Thời gian UTC hoặc null. URL không đủ an toàn, có query hoặc fragment trả null.
+Mặc định 500 ký tự cho đoạn tóm tắt và 256 KiB cho kết quả JSON UTF-8, tính cả
+phần text SDK xuất kèm. `truncated=true` báo cắt bớt. `total_matches` đếm kết quả đã trả.
+
+Kho SQLite có sẵn với schema hợp lệ là bắt buộc. Ưu tiên bản chụp SQLite đã checkpoint
+và các chỉ mục cùng thời điểm. Thiếu kho trả `repository_unavailable`. Tìm kiếm yêu cầu
+BM25 do ứng dụng tạo từ nguồn tin cậy, Qdrant cục bộ và đúng model embedding đã lập chỉ mục.
+Thiếu một nhánh trả `search_unavailable`, danh sách và chi tiết vẫn dùng được.
+Chỉ dùng Ollama loopback hoặc Cohere đã cấu hình. Với Cohere, truy vấn sẽ ra ngoài
+máy nên phải có `MCP_ALLOW_REMOTE_EMBEDDING=true` và khóa hợp lệ. Mặc định trả
+`remote_embedding_blocked` trước khi gửi. Không gọi LLM sinh văn bản.
+
+Stdio chỉ dành stdout cho giao thức. Để dùng `MCP_TRANSPORT=streamable-http`, đặt
+`MCP_AUTH_TOKEN` bằng bí mật riêng và dùng `http://127.0.0.1:8765/mcp`.
+Chỉ bind IP loopback, Host phải đúng địa chỉ và cổng. Nếu client gửi Origin, khai
+báo chính xác trong `MCP_ALLOWED_ORIGINS`, ví dụ `["http://localhost:8080"]`.
+Host hoặc Origin sai trả 403. Mỗi lượt phải có `Authorization: Bearer <token>`
+hoặc nhận 401. Không đưa token vào URL. Khởi động lại khi xoay token.
+Không chuyển tiếp cổng, không chia sẻ token với web. Không có SSE cũ hoặc OAuth.
