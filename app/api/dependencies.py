@@ -18,7 +18,15 @@ CALLBACKS = {
 }
 AUTH = {("GET", "/api/v1/auth/session")} | {
     ("POST", "/api/v1/auth/" + name)
-    for name in ("login", "register", "verify-email", "logout", "logout-all")
+    for name in (
+        "login",
+        "register",
+        "verify-email",
+        "forgot-password",
+        "reset-password",
+        "logout",
+        "logout-all",
+    )
 }
 
 

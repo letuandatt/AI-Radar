@@ -22,7 +22,8 @@ class WebServer:
                 host=config.host,
                 port=config.port,
                 access_log=False,
-                proxy_headers=False,
+                proxy_headers=config.trusted_proxy and config.auth_mode == "accounts",
+                forwarded_allow_ips="127.0.0.1,::1",
                 server_header=False,
                 limit_concurrency=32,
             )

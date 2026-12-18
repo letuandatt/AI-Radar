@@ -14,6 +14,7 @@ import type {
   BrowsePage,
   ChatResponse,
   DigestView,
+  ForgotPassword202,
   IntegrationState,
   LLMStatus,
   LLMUsageSummary,
@@ -39,6 +40,10 @@ export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.fr
 export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
+
+export const getForgotPasswordResponseMock = (): ForgotPassword202 => ({
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      })
 
 export const getLoginAccountResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
 

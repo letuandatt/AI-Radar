@@ -1,4 +1,4 @@
-"""Email ownership precedes account creation. No production sender in this preview."""
+"""Email ownership precedes account creation."""
 
 import hashlib
 import logging
@@ -7,6 +7,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 
+from app.services.identity.account_mail import allowed
 from app.services.identity.credentials import hash_password
 from app.services.identity.limits import Limited, keyed, reserve
 from app.storage.knowledge.identity_store import IdentityStore
@@ -36,7 +37,10 @@ class Registration:
             with self.store.connection(write=True) as db:
                 now = int(time.time())
                 db.execute("DELETE FROM account_challenges WHERE expires_at<=?", (now,))
-                if db.execute("SELECT 1 FROM accounts WHERE email_key=?", (email,)).fetchone():
+                if (
+                    not allowed(db, email)
+                    or db.execute("SELECT 1 FROM accounts WHERE email_key=?", (email,)).fetchone()
+                ):
                     return
                 reserve(db, keyed(self.key, "mail-delay", email), now, 60, 1)
                 reserve(db, keyed(self.key, "mail-hour", email), now, 3600, 3)

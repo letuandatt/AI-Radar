@@ -30,6 +30,7 @@ import type {
   DigestView,
   Empty,
   FeedbackRequest,
+  ForgotPassword202,
   IntegrationState,
   LLMStatus,
   LLMUsageSummary,
@@ -40,6 +41,7 @@ import type {
   Quota,
   RegisterAccount202,
   RepositoryStatistics,
+  Reset,
   RetrievalResponse,
   SearchRequest,
   SessionView,
@@ -59,6 +61,10 @@ export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.fr
 export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
+
+export const getForgotPasswordResponseMock = (): ForgotPassword202 => ({
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      })
 
 export const getLoginAccountResponseMock = (overrideResponse: Partial<Extract<SessionView, object>> = {}): SessionView => ({csrf_token: faker.string.alpha({length: {min: 10, max: 20}}), recovery_enabled: faker.datatype.boolean(), registration_enabled: faker.datatype.boolean(), viewer: faker.helpers.arrayElement([{display_name: faker.string.alpha({length: {min: 10, max: 20}}), id: faker.string.alpha({length: {min: 10, max: 20}}), permissions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), role: faker.helpers.arrayElement(['user','admin'] as const)},null,]), ...overrideResponse})
 
@@ -171,6 +177,18 @@ export const getSetChannelPauseMockHandler = (overrideResponse?: IntegrationStat
   }, options)
 }
 
+export const getForgotPasswordMockHandler = (overrideResponse?: ForgotPassword202 | ((info: Parameters<HttpResponseResolver<PathParams, Address>>[0]) => Promise<ForgotPassword202> | ForgotPassword202), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Address>('*/api/v1/auth/forgot-password', async (info: Parameters<HttpResponseResolver<PathParams, Address>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getForgotPasswordResponseMock(),
+      { status: 202
+      })
+  }, options)
+}
+
 export const getLoginAccountMockHandler = (overrideResponse?: SessionView | ((info: Parameters<HttpResponseResolver<PathParams, Login>>[0]) => Promise<SessionView> | SessionView), options?: RequestHandlerOptions) => {
   return http.post<PathParams, Login>('*/api/v1/auth/login', async (info: Parameters<HttpResponseResolver<PathParams, Login>>[0]) => {
 
@@ -211,6 +229,16 @@ export const getRegisterAccountMockHandler = (overrideResponse?: RegisterAccount
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getRegisterAccountResponseMock(),
       { status: 202
+      })
+  }, options)
+}
+
+export const getResetPasswordMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<PathParams, Reset>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Reset>('*/api/v1/auth/reset-password', async (info: Parameters<HttpResponseResolver<PathParams, Reset>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
       })
   }, options)
 }
@@ -530,10 +558,12 @@ export const getAIRadarMock = () => [
   getGetAdminActivityMockHandler(),
   getGetAdminIntegrationsMockHandler(),
   getSetChannelPauseMockHandler(),
+  getForgotPasswordMockHandler(),
   getLoginAccountMockHandler(),
   getLogoutAccountMockHandler(),
   getLogoutAllSessionsMockHandler(),
   getRegisterAccountMockHandler(),
+  getResetPasswordMockHandler(),
   getGetWebSessionMockHandler(),
   getVerifyEmailMockHandler(),
   getChatQueryMockHandler(),

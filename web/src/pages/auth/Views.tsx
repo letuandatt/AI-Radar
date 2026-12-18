@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, Check, Eye, EyeOff, Mail, Radio } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  useGetMyQuota, loginAccount, logoutAccount, logoutAllSessions, registerAccount, verifyEmail, type SessionView,
+  useGetMyQuota, forgotPassword, resetPassword, loginAccount, logoutAccount, logoutAllSessions, registerAccount, verifyEmail, type SessionView,
 } from '../../api/generated';
 import { ApiError } from '../../api/http';
 
@@ -63,8 +63,8 @@ export function Account({ session, onLogout }: { session: SessionView; onLogout(
   </Cover>;
 }
 
-export function Entry({ kind, enabled, token, onLogin, refresh }: {
-  kind: 'login' | 'register' | 'verify'; enabled: boolean; token: string;
+export function Entry({ kind, enabled, recovery, token, onLogin, refresh }: {
+  kind: 'login' | 'register' | 'verify' | 'forgot' | 'reset'; recovery: boolean; enabled: boolean; token: string;
   onLogin(session: SessionView): void; refresh(): void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -72,15 +72,18 @@ export function Entry({ kind, enabled, token, onLogin, refresh }: {
   const [sent, setSent] = useState(false);
   const [show, setShow] = useState(false);
   const login = kind === 'login';
-  const verify = kind === 'verify';
+  const reset = kind === 'reset';
+  const forgot = kind === 'forgot';
+  const verify = kind === 'verify' || reset;
   const navigate = useNavigate();
   const { state } = useLocation();
-  const title = login ? 'Welcome' : verify ? 'Make it' : 'Stay in';
-  const accent = login ? 'back' : verify ? 'yours' : 'the loop';
-  const intro = login ? 'Sign in to your AI-Radar account.' : verify ?
+  const title = reset ? 'New' : forgot ? 'Find your' : login ? 'Welcome' : verify ? 'Make it' : 'Stay in';
+  const accent = reset ? 'password' : forgot ? 'account' : login ? 'back' : verify ? 'yours' : 'the loop';
+  const intro = reset ? 'Choose a new password. All sessions will end.' :
+    forgot ? 'Enter your account email to request a password reset.' : login ? 'Sign in to your AI-Radar account.' : verify ?
     'Choose your name and a password to finish setting up your account.' :
     'Verify your email first. You’ll choose a password when you open the link.';
-  const blocked = !login && !enabled;
+  const blocked = !login && !(reset || forgot ? recovery : enabled);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -97,11 +100,14 @@ export function Entry({ kind, enabled, token, onLogin, refresh }: {
       if (login) {
         const result = await loginAccount({ email: field('email'), password });
         onLogin(result);
+      } else if (reset) {
+        await resetPassword({ token, new_password: password });
+        navigate('/login', { replace: true, state: { reset: true } });
       } else if (verify) {
         await verifyEmail({ token, display_name: field('name'), password });
         navigate('/login', { replace: true, state: { verified: true } });
       } else {
-        await registerAccount({ email: field('email') });
+        await (forgot ? forgotPassword : registerAccount)({ email: field('email') });
         setSent(true);
       }
     } catch (e) {
@@ -115,12 +121,13 @@ export function Entry({ kind, enabled, token, onLogin, refresh }: {
     } finally { setBusy(false); }
   }
   return <Cover title={title} accent={accent} intro={intro}>
-    {blocked ? <p role="status">Registration is closed.</p> :
+    {blocked ? <p role="status">{forgot || reset ? 'Password recovery is unavailable.' : 'Registration is closed.'}</p> :
       verify && !token ? <p role="alert">This link is incomplete. Request a new link.</p> :
       <form onSubmit={submit}>
+        {login && state?.reset && <p role="status">Password updated. Please sign in.</p>}
         {login && state?.verified && <p role="status">Email verified. Sign in to continue.</p>}
-        {sent && <p role="status">Check your inbox. If eligible, you’ll receive a link valid for 30 minutes.</p>}
-        {verify ? <label>Display name<input autoComplete="nickname" required name="name" maxLength={60} /></label> :
+        {sent && <p role="status">Check your inbox. If eligible, you’ll receive a link valid for {forgot ? 15 : 30} minutes.</p>}
+        {reset ? null : verify ? <label>Display name<input autoComplete="nickname" required name="name" maxLength={60} /></label> :
           <label>Email address<input type="email" autoComplete={login ? 'username' : 'email'}
             placeholder="you@example.com" required name="email" /></label>}
         {(login || verify) && <div>
@@ -136,12 +143,14 @@ export function Entry({ kind, enabled, token, onLogin, refresh }: {
         {error && <p role="alert">{error}</p>}
         {error.includes('Refresh') && <button type="button" className="text-link" onClick={refresh}>Refresh session</button>}
         <button className="pill-button primary-button" disabled={busy}>
-          {busy ? 'Please wait…' : login ? 'Sign in' : verify ? 'Create account' : sent ? 'Resend link' : 'Send verification link'}
+          {busy ? 'Please wait…' : login ? 'Sign in' : reset ? 'Reset password' : verify ? 'Create account' : sent ? 'Resend link' : forgot ? 'Send reset link' : 'Send verification link'}
           {kind === 'register' ? <Mail size={16} /> : <ArrowRight size={16} />}
         </button>
       </form>}
+    {login && recovery && <Link className="text-link" to="/forgot-password">Forgot password?</Link>}
+    {reset && recovery && <Link className="text-link" to="/forgot-password">Request a new link</Link>}
     {login && enabled && <Link className="text-link" to="/register">Create an account</Link>}
-    {verify && enabled && <Link className="text-link" to="/register">Request a new link</Link>}
+    {verify && !reset && enabled && <Link className="text-link" to="/register">Request a new link</Link>}
     {!login && <Link className="text-link" to="/login">Back to sign in</Link>}
   </Cover>;
 }

@@ -36,6 +36,9 @@ class WebConfig(BaseSettings):
     csrf_secret: SecretStr = SecretStr("")
     chat_daily_limit: int = Field(default=20, ge=0, le=1000000)
     public_sources: list[PublicSource] = Field(default_factory=list, max_length=100)
+    account_mail_enabled: bool = False
+    mail_tracking_disabled: bool = False
+    trusted_proxy: bool = False
     registration_enabled: bool = False
     username: str = ""
     password: SecretStr = SecretStr("")
@@ -56,20 +59,35 @@ class WebConfig(BaseSettings):
         local = self.host == "localhost" or ip_address(self.host).is_loopback
         if self.auth_mode == "accounts":
             origin = urlsplit(self.public_origin)
+            public = origin.hostname not in {"localhost", "127.0.0.1", "::1"}
+            if public and (
+                not self.trusted_proxy
+                or origin.scheme != "https"
+                or self.allowed_hosts != [origin.hostname]
+                or self.origins != [self.public_origin]
+            ):
+                raise ValueError("Use a trusted loopback proxy with one HTTPS origin")
+            if self.account_mail_enabled and (not public or not self.mail_tracking_disabled):
+                raise ValueError(
+                    "Account mail requires a public HTTPS origin and disabled tracking"
+                )
             if (
                 not local
                 or password
                 or self.public_origin not in self.origins
-                or origin.hostname not in {"localhost", "127.0.0.1", "::1"}
-                or any(
-                    host not in {"localhost", "127.0.0.1", "[::1]"} for host in self.allowed_hosts
+                or (
+                    not public
+                    and any(
+                        host not in {"localhost", "127.0.0.1", "[::1]"}
+                        for host in self.allowed_hosts
+                    )
                 )
                 or origin.port == 0
                 or origin.netloc.endswith(":")
                 or len(self.csrf_secret.get_secret_value().strip().encode()) < 32
             ):
                 raise ValueError("Accounts require loopback, explicit local origin and private key")
-        elif self.registration_enabled:
+        elif self.registration_enabled or self.account_mail_enabled:
             raise ValueError("Registration requires accounts mode")
         if not local and not password:
             raise ValueError("Non-loopback binding requires authentication and HTTPS termination")

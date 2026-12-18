@@ -111,3 +111,22 @@ class IdentityStore:
                 account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
                 utc_day INTEGER NOT NULL,used INTEGER NOT NULL CHECK(used>=0),
                 PRIMARY KEY(account_id,utc_day))""")
+
+    @staticmethod
+    def invalidate(db: sqlite3.Connection, uid: str, now: int) -> None:
+        db.execute(
+            "UPDATE accounts SET auth_version=auth_version+1,updated_at=? WHERE id=?", (now, uid)
+        )
+        db.execute(
+            "UPDATE web_sessions SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL",
+            (now, uid),
+        )
+        db.execute("DELETE FROM account_challenges WHERE account_id=?", (uid,))
+
+    @classmethod
+    def change_password(
+        cls, db: sqlite3.Connection, uid: str, encoded: str, now: int, action: str
+    ) -> None:
+        db.execute("UPDATE accounts SET password_hash=? WHERE id=?", (encoded, uid))
+        cls.invalidate(db, uid, now)
+        cls.audit(db, now, action, uid)

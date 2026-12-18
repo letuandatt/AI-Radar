@@ -5,7 +5,7 @@ import type { SessionView } from '../api/generated';
 export function authPreview() {
   let viewer: SessionView['viewer'] = null;
   const view = (): SessionView => ({
-    viewer, registration_enabled: true, recovery_enabled: false,
+    viewer, registration_enabled: true, recovery_enabled: true,
     csrf_token: viewer ? 'preview-member' : 'preview-guest',
   });
   const empty = () => new HttpResponse(null, { status: 204 });
@@ -19,6 +19,11 @@ export function authPreview() {
       if (email === 'disabled@example.org') return new HttpResponse(null, { status: 401 });
       viewer = { id: 'preview', display_name: 'Sample reader', role: 'user', permissions: ['search.semantic', 'feedback.self', 'chat.ask'] };
       return HttpResponse.json(view());
+    }),
+    http.post('*/api/v1/auth/forgot-password', () => HttpResponse.json({}, { status: 202 })),
+    http.post('*/api/v1/auth/reset-password', async ({ request }) => {
+      const { token } = await request.json() as { token: string };
+      return new HttpResponse(null, { status: token === 'preview' ? 204 : 400 });
     }),
     http.post('*/api/v1/auth/register', () => HttpResponse.json({}, { status: 202 })),
     http.post('*/api/v1/auth/verify-email', async ({ request }) => {
