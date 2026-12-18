@@ -1,11 +1,15 @@
 """Repository management services package."""
 
+from typing import TYPE_CHECKING, Any
+
 from app.services.repository.access_service import RepositoryAccessService
-from app.services.repository.bootstrap import (
-    create_application_services,
-    create_retrieval_service,
-    initialize_knowledge_repository,
-)
+
+if TYPE_CHECKING:
+    from app.services.repository.bootstrap import (
+        create_application_services,
+        create_retrieval_service,
+        initialize_knowledge_repository,
+    )
 from app.services.repository.config import RepositoryConfig
 from app.services.repository.health_monitor import (
     HealthCheckResult,
@@ -75,3 +79,16 @@ __all__ = [
     "HealthCheckResult",
     "HealthReport",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    """Import factories only after their service dependencies are defined."""
+    if name in {
+        "create_application_services",
+        "create_retrieval_service",
+        "initialize_knowledge_repository",
+    }:
+        from app.services.repository import bootstrap
+
+        return getattr(bootstrap, name)
+    raise AttributeError(name)
