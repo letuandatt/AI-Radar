@@ -1,6 +1,7 @@
 """Bridge initialized repository components to the HTTP adapter."""
 
 from collections.abc import Callable
+from pathlib import Path
 
 from app.api.config import WebConfig
 from app.api.factory import WebServices, create_app
@@ -11,6 +12,7 @@ from app.services.qa import ChatService, QAService
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_service import BrowseService
 from app.storage.knowledge.browse_store import SQLiteBrowseStore
+from app.storage.knowledge.notification_store import NotificationStatusStore
 
 
 def start_web(
@@ -71,6 +73,9 @@ def start_web(
         llm=llm,
         llm_status=llm_status,
         llm_usage=access.get_llm_usage if initializer.sqlite_store is not None else None,
+        notifications=NotificationStatusStore(initializer.config.sqlite_path)
+        if initializer.sqlite_store is not None and Path(initializer.config.sqlite_path).is_file()
+        else None,
     )
     return WebServer(
         create_app(bound, config=config, subscribers=subscribers, webhook_secret=secret), config

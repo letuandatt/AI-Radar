@@ -57,6 +57,9 @@ def test_unsubscribe_capability(subscribers):
 def test_concurrent_claim_and_event(subscribers):
     subscribers.subscribe("reader@example.com")
 
+    with subscribers.store.connection() as conn:
+        conn.execute("INSERT INTO daily_digests VALUES('digest','2026-01-01','',1,'','','','')")
+
     def claim(_):
         other = EmailStore(subscribers.store.path)
         return other.claim("digest", "reader@example.com")

@@ -2,6 +2,8 @@
 
 import html as html_lib
 from collections.abc import Callable
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from time import sleep
 from uuid import uuid4
 
@@ -13,9 +15,27 @@ from app.services.email.models import http_url, normalize_email
 class EmailSendError(RuntimeError):
     """Unknown indicates that the provider may already have accepted the email."""
 
-    def __init__(self, message: str, *, unknown: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        unknown: bool = False,
+        retryable: bool = False,
+        retry_after: float | None = None,
+    ) -> None:
         super().__init__(message)
         self.unknown = unknown
+        self.retryable = retryable and not unknown
+        self.retry_after = retry_after if self.retryable else None
+
+
+def retry_delay(value: str) -> float | None:
+    if value.isascii() and value.isdigit():
+        return min(float(value), 1e15)
+    try:
+        return max(0.0, (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 class BrevoEmailClient:
@@ -46,6 +66,7 @@ class BrevoEmailClient:
         *,
         plain: str = "",
         idempotency_key: str | None = None,
+        single_attempt: bool = False,
     ) -> str:
         """Return Brevo's message ID on acceptance; preserve one key across retries."""
         http_url(unsubscribe_link, https_only=True)
@@ -68,7 +89,7 @@ class BrevoEmailClient:
         }
         unknown = False
         with httpx.Client(timeout=20, transport=self._transport, follow_redirects=False) as client:
-            for attempt in range(3):
+            for attempt in range(1 if single_attempt else 3):
                 wait = float(2**attempt)
                 try:
                     response = client.post(
@@ -77,21 +98,46 @@ class BrevoEmailClient:
                         headers={"api-key": self._key, "accept": "application/json"},
                     )
                 except (httpx.ConnectError, httpx.ConnectTimeout):
+                    if single_attempt:
+                        raise EmailSendError("Connection unavailable", retryable=True) from None
                     error = "Brevo connection failed"
                 except httpx.TransportError:
+                    if single_attempt:
+                        raise EmailSendError("Response unavailable", unknown=True) from None
                     unknown = True
                     error = "Brevo response unavailable; acceptance is uncertain"
                 else:
                     if response.status_code == 201:
                         try:
                             message_id = response.json()["messageId"]
-                            if not isinstance(message_id, str) or not message_id.strip():
+                            if (
+                                not isinstance(message_id, str)
+                                or not message_id.strip()
+                                or len(message_id) > 512
+                                or any(c.isspace() or not c.isprintable() for c in message_id)
+                            ):
                                 raise ValueError("Missing message ID")
-                        except (ValueError, KeyError, TypeError) as exc:
+                        except (ValueError, KeyError, TypeError):
                             raise EmailSendError(
                                 "Invalid Brevo acceptance response", unknown=True
-                            ) from exc
+                            ) from None
                         return message_id
+                    if single_attempt:
+                        code = response.status_code
+                        if code == 429:
+                            raise EmailSendError(
+                                "Rate limited",
+                                retryable=True,
+                                retry_after=retry_delay(response.headers.get("Retry-After", "")),
+                            )
+                        try:
+                            duplicate = response.json().get("code") == "duplicate_parameter"
+                        except (ValueError, AttributeError):
+                            duplicate = False
+                        raise EmailSendError(
+                            "Brevo submission failed",
+                            unknown=duplicate or code == 408 or not 400 <= code < 500,
+                        )
                     if response.status_code >= 500:
                         unknown = True
                     if response.status_code not in {429, 500, 502, 503, 504}:

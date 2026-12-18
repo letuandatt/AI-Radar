@@ -24,6 +24,7 @@ from app.integrations.llm.provider import LLMProvider
 from app.models.knowledge_object import KnowledgeObject
 from app.prompts.loader import PromptLoader
 from app.services.digest.ranker import DigestRanker, RankedDigestItem
+from app.services.notification.channels import DigestChannelAdapter
 from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
 
 logger = get_logger(__name__)
@@ -55,14 +56,8 @@ class NotificationChannel(Protocol):
         ...
 
 
-class LogChannel:
-    """Delivers the digest to the application log (default channel)."""
-
-    name = "log"
-
-    def send(self, markdown: str) -> bool:
-        logger.info("Digest delivered via log channel:\n%s", markdown)
-        return True
+class LogChannel(DigestChannelAdapter):
+    """Compatibility name for the local, content-free digest logger."""
 
 
 @dataclass(frozen=True)
@@ -165,14 +160,9 @@ class DailyDigestPipeline:
             sent = bool(self._channel.send(markdown))
             if not sent:
                 raise ChannelSendError(f"{self._channel.name} returned failure")
-        except Exception as e:
-            error = str(e)
-            logger.error(
-                "Digest delivery FAILED via %s: %s — insights remain in the "
-                "repository; a retry re-sends only",
-                self._channel.name,
-                e,
-            )
+        except Exception:
+            error = "Channel delivery failed"
+            logger.error("Digest delivery failed. Saved insights remain available.")
 
         logger.info(
             "Digest %s: %d items, sent=%s (channel=%s)",

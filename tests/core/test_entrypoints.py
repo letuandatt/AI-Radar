@@ -1,6 +1,5 @@
 """Tests for the D2 batch entrypoints and E1 bootstrap boundaries."""
 
-from datetime import date
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -195,96 +194,31 @@ class TestSendDigestEntrypoint:
         assert exit_code == 0
         _clean_settings_cache()
 
-    def test_enabled_digest_runs_pipeline(self, monkeypatch, tmp_path: Path):
+    def test_enabled_digest_uses_archive_and_reports_exit_code(self, monkeypatch, tmp_path):
+        import json
+
+        import scripts.send_digest as entrypoint
+
         _setup_env(monkeypatch, tmp_path)
         monkeypatch.setenv("DIGEST_ENABLED", "true")
         _clean_settings_cache()
 
-        import scripts.send_digest as entrypoint
-
-        bootstrapped: list[str] = []
-
-        def _fake_chain(settings, *, initializer):
-            assert initializer.sqlite_store is not None
-            bootstrapped.append("llm_chain")
-            chain = MagicMock()
-            chain.cost_tracker = None
-            return chain
-
-        mock_result = MagicMock()
-        mock_result.target_date = date(2026, 10, 6)
-        mock_result.sent = True
-        mock_result.channel = "log"
-        mock_result.error = None
-        mock_result.items = [MagicMock(), MagicMock()]
-        mock_pipeline = MagicMock()
-        mock_pipeline.run.return_value = mock_result
+        def publish(settings, day, run):
+            run.set(digest_sent=True)
+            return 0
 
         with (
-            patch(
-                "app.services.repository.bootstrap.initialize_knowledge_repository",
-                side_effect=lambda s: (
-                    bootstrapped.append("repository") or MagicMock(sqlite_store=MagicMock())
-                ),
-            ),
-            patch(
-                "app.services.repository.bootstrap.create_llm_chain",
-                side_effect=_fake_chain,
-            ),
-            patch(
-                "app.pipelines.daily_digest.DailyDigestPipeline",
-                side_effect=lambda **kwargs: bootstrapped.append("digest") or mock_pipeline,
-            ),
+            patch("app.services.repository.bootstrap.publish_digest", side_effect=publish) as send,
+            patch("app.services.repository.bootstrap.create_llm_chain") as chain,
         ):
-            exit_code = entrypoint.main([])
-
-        assert exit_code == 0
-        # E1: digest runtime = repository + llm_chain + pipeline (no acquisition)
-        assert bootstrapped == ["repository", "llm_chain", "digest"]
-        _clean_settings_cache()
-
-        # P1.9: one metrics line recorded for the run
-        import json
-
-        metrics_file = tmp_path / "metrics" / "runs.jsonl"
-        lines = [json.loads(line) for line in metrics_file.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 1
-        assert lines[0]["kind"] == "digest"
-        assert lines[0]["metrics"]["digest_sent"] is True
-
-    def test_failed_delivery_exits_nonzero(self, monkeypatch):
-        _setup_env(monkeypatch)
-        monkeypatch.setenv("DIGEST_ENABLED", "true")
-        _clean_settings_cache()
-
-        import scripts.send_digest as entrypoint
-
-        mock_result = MagicMock()
-        mock_result.target_date = date(2026, 10, 6)
-        mock_result.sent = False
-        mock_result.channel = "log"
-        mock_result.error = "Zalo API down"
-        mock_result.items = [MagicMock()]
-        mock_pipeline = MagicMock()
-        mock_pipeline.run.return_value = mock_result
-
-        with (
-            patch(
-                "app.services.repository.bootstrap.initialize_knowledge_repository",
-                return_value=MagicMock(sqlite_store=MagicMock()),
-            ),
-            patch(
-                "app.services.repository.bootstrap.create_llm_chain",
-                return_value=MagicMock(cost_tracker=None),
-            ),
-            patch(
-                "app.pipelines.daily_digest.DailyDigestPipeline",
-                return_value=mock_pipeline,
-            ),
-        ):
-            exit_code = entrypoint.main([])
-
-        assert exit_code == 1  # delivery failure surfaced to the schedule
+            assert entrypoint.main(["--date", "2026-01-01"]) == 0
+            assert send.call_args.args[1] == "2026-01-01"
+            send.side_effect = None
+            send.return_value = 1
+            assert entrypoint.main([]) == 1
+            chain.assert_not_called()
+        rows = (tmp_path / "metrics" / "runs.jsonl").read_text().splitlines()
+        assert len(rows) == 2 and json.loads(rows[0])["metrics"]["digest_sent"]
         _clean_settings_cache()
 
 
@@ -303,7 +237,6 @@ class TestGitHubWorkflows:
         base = Path(".github/workflows")
         for name, script, group in [
             ("knowledge_update.yml", "scripts/update_knowledge.py", "knowledge-update"),
-            ("daily_digest.yml", "scripts/send_digest.py", "daily-digest"),
         ]:
             data = self._load_workflow(base / name)
 
@@ -323,9 +256,12 @@ class TestGitHubWorkflows:
             assert "checkout" in str(job["steps"][0])
             assert data["concurrency"]["group"] == group
 
-    def test_cron_schedule_order_is_update_then_digest(self):
-        update = self._load_workflow(Path(".github/workflows/knowledge_update.yml"))
+    def test_ephemeral_digest_job_is_manual_and_dry_run_only(self):
         digest = self._load_workflow(Path(".github/workflows/daily_digest.yml"))
-        assert update["on"]["schedule"][0]["cron"] < digest["on"]["schedule"][0]["cron"], (
-            "digest must run AFTER knowledge update"
-        )
+        assert set(digest["on"]) == {"workflow_dispatch"}
+        assert digest["concurrency"]["group"] == "daily-digest"
+        job = digest["jobs"]["preview-digest"]
+        assert "secrets." not in str(job)
+        assert [step["run"] for step in job["steps"] if "send_digest" in step.get("run", "")] == [
+            "python scripts/send_digest.py --dry-run"
+        ]

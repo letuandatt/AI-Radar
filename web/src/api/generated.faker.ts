@@ -16,6 +16,7 @@ import type {
   LLMStatus,
   LLMUsageSummary,
   ManualAddResult,
+  NotificationDeliveryView,
   RepositoryStatistics,
   RetrievalResponse,
   SourceHealth,
@@ -65,6 +66,10 @@ export const getGetLlmStatusResponseMock = (overrideResponse: Partial<Extract<LL
 export const getGetLlmUsageResponseMock = (overrideResponse: Partial<Extract<LLMUsageSummary, object>> = {}): LLMUsageSummary => ({attempts: faker.number.int(), by_provider: {
         [faker.string.alphanumeric(5)]: faker.number.int()
       }, cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), estimated_attempts: faker.number.int(), period_days: faker.number.int({min: 1, max: 30}), requests: faker.number.int(), tokens_in: faker.number.int(), tokens_out: faker.number.int(), ...overrideResponse})
+
+export const getListNotificationsResponseMock = (): NotificationDeliveryView[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({attempts: faker.number.int(), channel: faker.helpers.arrayElement(['log','email','zalo'] as const), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', delivery_id: faker.string.alpha({length: {min: 10, max: 20}}), digest_date: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), error_code: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), kind: faker.helpers.arrayElement(['digest','alert','system'] as const), notification_id: faker.string.alpha({length: {min: 10, max: 20}}), recipient: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(['sending','accepted','failed','unknown','skipped','not_configured'] as const), updated_at: faker.date.past().toISOString().slice(0, 19) + 'Z'})))
+
+export const getGetNotificationResponseMock = (overrideResponse: Partial<Extract<NotificationDeliveryView, object>> = {}): NotificationDeliveryView => ({attempts: faker.number.int(), channel: faker.helpers.arrayElement(['log','email','zalo'] as const), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', delivery_id: faker.string.alpha({length: {min: 10, max: 20}}), digest_date: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), error_code: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), kind: faker.helpers.arrayElement(['digest','alert','system'] as const), notification_id: faker.string.alpha({length: {min: 10, max: 20}}), recipient: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(['sending','accepted','failed','unknown','skipped','not_configured'] as const), updated_at: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
 
 export const getGetReadinessResponseMock = (overrideResponse: Partial<Extract<Status, object>> = {}): Status => ({status: faker.helpers.arrayElement(['ok','ready'] as const), ...overrideResponse})
 

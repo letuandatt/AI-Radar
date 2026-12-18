@@ -1,12 +1,13 @@
 """Deliver an already saved digest; never ingest, score or regenerate content."""
 
 from app.core.logger import get_logger
-from app.integrations.email.brevo_client import BrevoEmailClient, EmailSendError
+from app.integrations.email.brevo_client import BrevoEmailClient
 from app.pipelines.daily_digest import NotificationChannel
-from app.services.digest.formatter import EmailFormatter, ZaloFormatter
+from app.services.digest.formatter import ZaloFormatter, digest_message
 from app.services.digest.models import DailyDigest
 from app.services.email.models import DeliveryOutcome, Subscriber, normalize_email
 from app.services.email.subscriber_service import SubscriberService
+from app.services.notification.channels import EmailNotificationChannel
 
 logger = get_logger(__name__)
 
@@ -46,41 +47,21 @@ class DigestDeliveryService:
         subscribers: list[Subscriber],
     ) -> list[DeliveryOutcome]:
         """Skip accepted/in-flight/ambiguous submissions and recheck current opt-outs."""
-        formatter = EmailFormatter()
-        html, plain = formatter.format_html(digest), formatter.format_plain(digest)
+        if not digest.total_items:
+            return []
+        channel = EmailNotificationChannel(self.subscribers, self.client, self.base_url)
+        message = digest_message(digest)
         results = []
-        emails = dict.fromkeys(normalize_email(str(s.email)) for s in subscribers)
-        for email in emails:
-            link = self.subscribers.unsubscribe_link(email, self.base_url)
-            key = self.subscribers.store.claim(digest.digest_id, email)
-            if key is None:
-                row = self.subscribers.store.delivery(digest.digest_id, email)
-                current = self.subscribers.store.get(email)
-                status = row["status"] if row and current and current["active"] else "inactive"
-                results.append(DeliveryOutcome(recipient=email, status=status))
-                continue
-            logger.info("Email submission START: digest=%s, attempt=%s", digest.digest_id, key)
-            try:
-                message_id = self.client.send_digest(
-                    email,
-                    f"AI-Radar Digest · {digest.digest_date}",
-                    html,
-                    link,
-                    plain=plain,
-                    idempotency_key=key,
+        for email in dict.fromkeys(normalize_email(str(s.email)) for s in subscribers):
+            result = channel.deliver(message, email)
+            results.append(
+                DeliveryOutcome(
+                    recipient=email,
+                    status="inactive" if result.error_code == "inactive" else result.status,
+                    error=result.error_code,
+                    message_id=result.provider_message_id,
                 )
-                result = DeliveryOutcome(recipient=email, status="accepted", message_id=message_id)
-            except EmailSendError as exc:
-                result = DeliveryOutcome(
-                    recipient=email, status="unknown" if exc.unknown else "failed", error=str(exc)
-                )
-            except Exception:
-                result = DeliveryOutcome(
-                    recipient=email, status="unknown", error="Submission interrupted"
-                )
-            self.subscribers.store.finish(key, result.status, result.message_id)
-            logger.info("Email submission DONE: attempt=%s, status=%s", key, result.status)
-            results.append(result)
+            )
         return results
 
     def deliver_all(self, digest: DailyDigest) -> list[DeliveryOutcome]:

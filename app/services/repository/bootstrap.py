@@ -17,7 +17,16 @@ from app.services.repository.initializer import RepositoryInitializer
 from app.services.trend.identifier import TrendIdentifier
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from httpx import BaseTransport
+
+    from app.core.run_metrics import RunMetrics
     from app.integrations.llm.provider import LLMProvider
+    from app.services.email.config import EmailConfig
+    from app.services.notification.channels import NotificationChannel
+    from app.services.notification.config import ChannelName
+    from app.services.notification.service import NotificationService
     from app.services.qa import ChatService, QAService
     from app.services.retrieval.retrieval_service import RetrievalService
 
@@ -338,3 +347,93 @@ def create_chat_service(
     from app.services.repository.access_service import RepositoryAccessService
 
     return ChatService(qa_service, RepositoryAccessService(initializer.sqlite_store), settings.qa)
+
+
+def create_notification_channels(
+    settings: Settings,
+    *,
+    email_factory: "Callable[[EmailConfig], NotificationChannel] | None" = None,
+) -> "dict[ChannelName, NotificationChannel]":
+    """Load only enabled adapters. No network probes or credentials in diagnostics."""
+    from app.services.notification.channels import LogNotificationChannel, UnconfiguredChannel
+
+    channels: dict[ChannelName, NotificationChannel] = {}
+    for name in settings.notification.enabled_channels:
+        if name == "log":
+            channels[name] = LogNotificationChannel()
+        elif name == "email" and email_factory is not None:
+            from urllib.parse import urlsplit
+
+            from pydantic_settings import SettingsError
+
+            from app.api.config import WebConfig
+            from app.services.email.config import EmailConfig
+
+            try:
+                config = EmailConfig()
+                config.check_delivery()
+                web = WebConfig()
+                host = urlsplit(config.public_base_url).hostname
+                if (
+                    not web.enabled
+                    or not web.email_callbacks_enabled
+                    or host not in web.allowed_hosts
+                ):
+                    raise ValueError("Email callbacks unavailable")
+                channels[name] = email_factory(config)
+            except (ValueError, SettingsError, OSError):
+                channels[name] = UnconfiguredChannel(name)
+        else:
+            channels[name] = UnconfiguredChannel(name)
+    return channels
+
+
+def create_notification_service(
+    settings: Settings, *, transport: "BaseTransport|None" = None
+) -> "NotificationService":
+    """Share one persistent repository across delivery channels and callbacks."""
+    from app.integrations.email.brevo_client import BrevoEmailClient
+    from app.services.email.subscriber_service import SubscriberService
+    from app.services.notification.channels import EmailNotificationChannel
+    from app.services.notification.service import NotificationService
+    from app.storage.knowledge.email_store import EmailStore
+    from app.storage.knowledge.notification_store import NotificationStatusStore
+
+    policy = settings.notification
+    store = NotificationStatusStore(settings.sqlite_path, policy)
+    subscribers = None
+
+    def email(config: "EmailConfig") -> "NotificationChannel":
+        nonlocal subscribers
+        subscribers = SubscriberService(EmailStore(store.path, policy), config.soft_bounce_limit)
+        client = BrevoEmailClient(
+            config.brevo_api_key.get_secret_value(),
+            sender_email=config.sender_email,
+            sender_name=config.sender_name or "AI-Radar",
+            transport=transport,
+        )
+        return EmailNotificationChannel(subscribers, client, config.public_base_url)
+
+    channels = create_notification_channels(settings, email_factory=email)
+    return NotificationService(channels, policy, store, subscribers)
+
+
+def publish_digest(settings: Settings, day: str, run: "RunMetrics") -> int:
+    """The send job reads local SQLite only. No vector or LLM client is initialized."""
+    from app.services.digest.config import DigestConfig
+    from app.services.digest.generator import DailyDigestGenerator
+    from app.services.notification.digest import publish
+    from app.services.repository.access_service import RepositoryAccessService
+    from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
+
+    if not settings.sqlite_path.is_file():
+        run.set(digest_status="not_ready")
+        return 1
+    archive = SQLiteKnowledgeStore(settings.sqlite_path)
+    try:
+        generator = DailyDigestGenerator(
+            RepositoryAccessService(archive), DigestConfig(importance=settings.importance)
+        )
+        return publish(generator, lambda: create_notification_service(settings), day, run)
+    finally:
+        archive.close()
