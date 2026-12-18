@@ -12,6 +12,8 @@ from uuid import uuid4
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.integrations.retry import retry_delay
+
 from .config import ExternalAPIConfig
 from .errors import ExternalAPIDisabledError, ExternalAPIError
 from .operations import Operation
@@ -128,6 +130,8 @@ class ExternalAPIClient:
         if status not in (200, 201, 204):
             raise ExternalAPIError(
                 "http_error",
+                retryable=status in (429, 500, 502, 503, 504),
+                retry_after=retry_delay(headers.get("retry-after", "").strip()),
                 status_code=status,
                 unknown=op.method == "POST" and (status >= 500 or status < 400 or status == 408),
             )
@@ -142,7 +146,9 @@ class ExternalAPIClient:
                 body.extend(response.content)
             else:
                 async for chunk in response.aiter_raw():
-                    if len(body) + len(chunk) > limit or self.clock() >= deadline:
+                    if self.clock() >= deadline:
+                        raise TimeoutError
+                    if len(body) + len(chunk) > limit:
                         raise ValueError
                     body.extend(chunk)
             if len(body) > limit or (size is not None and len(body) != int(size)):
@@ -181,6 +187,23 @@ class ExternalAPIClient:
             finally:
                 await response.aclose()
 
+    def _attempt(self, req: httpx.Request, op: Operation, deadline: float) -> tuple[int, Any]:
+        post = op.method == "POST"
+        try:
+            status, data = asyncio.run(self._exchange(req, op, deadline))
+            if self.clock() >= deadline:
+                raise TimeoutError
+            return status, data
+        except (httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ConnectError):
+            error = ExternalAPIError("connect", retryable=True)
+        except (httpx.TransportError, TimeoutError):
+            error = ExternalAPIError("transport_error", unknown=post, retryable=not post)
+        except ExternalAPIError:
+            raise
+        except Exception:
+            error = ExternalAPIError("unconfirmed", unknown=post)
+        raise error
+
     def request(
         self,
         operation: str,
@@ -191,29 +214,52 @@ class ExternalAPIClient:
     ) -> ExternalAPIResponse:
         request_id = str(uuid4())
         start = self.clock()
-        attempts = 0
         deadline = start + self.config.timeout
+        attempts = 0
+        error: ExternalAPIError
         try:
             if not self.config.enabled:
                 raise ExternalAPIDisabledError()
             op = self.config.operation(operation)
             req = self._prepare(op, params, json_body, idempotency_key, request_id)
-            attempts = 1
-            status, data = asyncio.run(self._exchange(req, op, deadline))
-            return ExternalAPIResponse(
-                request_id=request_id,
-                status_code=status,
-                data=data,
-                attempts=attempts,
-                latency_ms=(self.clock() - start) * 1000,
-            )
         except ExternalAPIError as exc:
             error = exc
         except Exception:
-            error = ExternalAPIError(
-                "transport_error" if attempts else "invalid_request",
-                unknown=bool(attempts and op.method == "POST"),
-            )
+            error = ExternalAPIError("invalid_request")
+        else:
+            while True:
+                if self.clock() >= deadline:
+                    if not attempts:
+                        error = ExternalAPIError("deadline")
+                    break
+                attempts += 1
+                try:
+                    status, data = self._attempt(req, op, deadline)
+                except ExternalAPIError as exc:
+                    error = exc
+                else:
+                    return ExternalAPIResponse(
+                        request_id=request_id,
+                        status_code=status,
+                        data=data,
+                        attempts=attempts,
+                        latency_ms=(self.clock() - start) * 1000,
+                    )
+                protected = (
+                    op.idempotent
+                    and bool(idempotency_key)
+                    and error.status_code in (500, 502, 503, 504)
+                )
+                if not op.retry or not (error.retryable or protected):
+                    error.retryable = False
+                    break
+                if attempts >= self.config.max_attempts:
+                    break
+                wait = max(float(2 ** (attempts - 1)), error.retry_after or 0)
+                if wait > 30 or self.clock() + wait >= deadline:
+                    error.code = "retry_deferred"
+                    break
+                self.pause(wait)
         error.request_id = request_id
         error.attempts = attempts
         error.latency_ms = (self.clock() - start) * 1000
