@@ -26,7 +26,7 @@ export function SessionGate({ children, verification = '' }: {
   const [state, setState] = useState<State>('loading');
   const generation = useRef(0);
   const token = useRef(verification);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const cache = useQueryClient();
   const clear = useCallback((csrf?: string) => {
     resetRequests(csrf);
@@ -125,8 +125,11 @@ export function SessionGate({ children, verification = '' }: {
   if (!/^\/(login|register|verify-email|settings)\/?$/i.test(pathname)) {
     return <Identity.Provider value={state} key={state.viewer?.id ?? 'guest'}>{children}</Identity.Provider>;
   }
+  const next = new URLSearchParams(search).get('next');
+  const destination = next && /^\/(?:settings|knowledge\/[a-zA-Z0-9_-]{1,128})?$/.test(next)
+    ? next : '/settings';
   const entry = (kind: 'login' | 'register' | 'verify') =>
-    state.viewer ? <Navigate replace to="/settings" /> :
+    state.viewer ? <Navigate replace to={kind === 'login' ? destination : '/settings'} /> :
     <Entry key={kind} kind={kind} enabled={state.registration_enabled} token={token.current}
       onLogin={change} refresh={() => void load()} />;
   return <Routes>

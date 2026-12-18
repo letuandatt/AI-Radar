@@ -74,7 +74,7 @@ export function Entry({ kind, enabled, token, onLogin, refresh }: {
   const login = kind === 'login';
   const verify = kind === 'verify';
   const navigate = useNavigate();
-  const { state, search } = useLocation();
+  const { state } = useLocation();
   const title = login ? 'Welcome' : verify ? 'Make it' : 'Stay in';
   const accent = login ? 'back' : verify ? 'yours' : 'the loop';
   const intro = login ? 'Sign in to your AI-Radar account.' : verify ?
@@ -97,9 +97,6 @@ export function Entry({ kind, enabled, token, onLogin, refresh }: {
       if (login) {
         const result = await loginAccount({ email: field('email'), password });
         onLogin(result);
-        const next = new URLSearchParams(search).get('next');
-        const safe = next && /^\/(?:settings|knowledge\/[a-zA-Z0-9_-]{1,128})?$/.test(next);
-        navigate(safe ? next : '/settings', { replace: true });
       } else if (verify) {
         await verifyEmail({ token, display_name: field('name'), password });
         navigate('/login', { replace: true, state: { verified: true } });
