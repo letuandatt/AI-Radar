@@ -14,3 +14,24 @@ def hash_password(password: str) -> str:
         raise ValueError("Password must be 15–128 characters")
     with _slots:
         return _hasher.hash(password)
+
+
+def verify_password(encoded: str | None, password: str) -> tuple[bool, str | None]:
+    """Perform equivalent hashing work for an unknown address, with bounded memory."""
+    from argon2 import exceptions, extract_parameters
+
+    if not encoded:
+        hash_password(password)
+        return False, None
+    try:
+        with _slots:
+            _hasher.verify(encoded, password)
+            params = extract_parameters(encoded)
+            upgrade = _hasher.check_needs_rehash(encoded) and (
+                params.type != Type.ID
+                or params.memory_cost <= _hasher.memory_cost
+                and params.time_cost <= _hasher.time_cost
+            )
+            return True, _hasher.hash(password) if upgrade else None
+    except (exceptions.InvalidHashError, exceptions.VerificationError):
+        return False, None
