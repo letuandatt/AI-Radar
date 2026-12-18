@@ -4,8 +4,20 @@ from ipaddress import ip_address
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class PublicSource(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    source_type: Literal["rss", "github", "huggingface"]
+    source_name: str = Field(min_length=1, max_length=256, pattern=r"^[^*?]+$")
+
+    @model_validator(mode="after")
+    def exact(self) -> Self:
+        if not self.source_name.strip() or self.source_name != self.source_name.strip():
+            raise ValueError("Use an exact source name")
+        return self
 
 
 class WebConfig(BaseSettings):
@@ -22,6 +34,8 @@ class WebConfig(BaseSettings):
     auth_mode: Literal["legacy", "accounts"] = "legacy"
     public_origin: str = ""
     csrf_secret: SecretStr = SecretStr("")
+    chat_daily_limit: int = Field(default=20, ge=0, le=1000000)
+    public_sources: list[PublicSource] = Field(default_factory=list, max_length=100)
     registration_enabled: bool = False
     username: str = ""
     password: SecretStr = SecretStr("")

@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from app.config.qa import QAConfig
 from app.core.logger import get_logger
+from app.models.read_scope import ReadScope, public_link, scoped
 from app.services.qa.models import (
     ChatCitation,
     ChatResponse,
@@ -37,10 +38,15 @@ class ChatService:
         self._access = access
         self._config = config
 
-    def validate_context(self, context_knowledge_id: str | None) -> None:
+    def validate_context(
+        self, context_knowledge_id: str | None, *, scope: ReadScope | None = None
+    ) -> None:
         """Check a pin before committing stream headers."""
         if context_knowledge_id is not None:
-            if self._access.get_knowledge_item(context_knowledge_id) is None:
+            detail = self._access.get_knowledge_item(context_knowledge_id)
+            if detail is None or (
+                scope is not None and not scope.allows(detail.source_type, detail.source_name)
+            ):
                 raise QANotFoundError("Knowledge item not found")
 
     def validate_request(self, query: str, conversation_id: str | None) -> None:
@@ -83,6 +89,7 @@ class ChatService:
         *,
         conversation_id: str | None = None,
         context_knowledge_id: str | None = None,
+        scope: ReadScope | None = None,
     ) -> ChatResponse:
         cid = self._conversation_id(query, conversation_id)
         # Even query analysis costs a model call. An empty collection has no evidence.
@@ -90,7 +97,19 @@ class ChatService:
             if context_knowledge_id is not None:
                 raise QANotFoundError("Knowledge item not found")
             return ChatResponse(conversation_id=cid, answer="", grounded=False, confidence=0.0)
-        answer = self._qa.ask(query, context_knowledge_id=context_knowledge_id)
+        if scope is not None:
+            self.validate_context(context_knowledge_id, scope=scope)
+        answer = self._qa.ask(query, context_knowledge_id=context_knowledge_id, **scoped(scope))
+        if scope is not None:
+            for source in answer.citations:
+                live = self._access.get_knowledge_item(source.knowledge_id)
+                if (
+                    live is None
+                    or not scope.allows(live.source_type, live.source_name)
+                    or live.title != source.title
+                    or public_link(live.source_url or "") != source.source_url
+                ):
+                    raise QANotFoundError("Citation unavailable")
         return self._to_response(cid, answer)
 
     def stream(
@@ -99,13 +118,17 @@ class ChatService:
         *,
         conversation_id: str | None = None,
         context_knowledge_id: str | None = None,
+        scope: ReadScope | None = None,
     ) -> Iterator[ChatStreamEvent]:
         """Signal retrieval immediately, then split the validated Markdown, never raw LLM output."""
         cid = self._conversation_id(query, conversation_id)
         yield ChatStreamEvent("meta", {"conversation_id": cid, "phase": "retrieving"})
         try:
             response = self.ask(
-                query, conversation_id=cid, context_knowledge_id=context_knowledge_id
+                query,
+                conversation_id=cid,
+                context_knowledge_id=context_knowledge_id,
+                **scoped(scope),
             )
             for chunk in _answer_chunks(response.answer):
                 yield ChatStreamEvent("token", {"text": chunk})

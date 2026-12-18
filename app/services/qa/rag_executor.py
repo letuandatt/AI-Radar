@@ -5,6 +5,7 @@ from time import perf_counter
 
 from app.config.qa import QAConfig
 from app.core.logger import get_logger
+from app.models.read_scope import ReadScope, scoped
 from app.services.qa.answer_validator import AnswerValidator
 from app.services.qa.context_assembler import ContextAssembler
 from app.services.qa.context_selector import ContextSelector
@@ -75,6 +76,7 @@ class RAGExecutor:
         filters: BrowseQuery | None = None,
         top_k: int | None = None,
         context_knowledge_id: str | None = None,
+        scope: ReadScope | None = None,
     ) -> RAGResult:
         """Retrieve evidence and generate a draft only when usable context exists."""
         metrics = _ExecutionMetrics(question_chars=len(question))
@@ -87,13 +89,20 @@ class RAGExecutor:
             analysis = self._analyzer.analyze(question)
             metrics.fallback = analysis.used_fallback
             ranked = self._searcher.search_ranked(
-                analysis, filters=filters, top_k=top_k, context_knowledge_id=context_knowledge_id
+                analysis,
+                filters=filters,
+                top_k=top_k,
+                context_knowledge_id=context_knowledge_id,
+                **scoped(scope),
             )
             metrics.retrieval_ms = (perf_counter() - start) * 1000
 
             selected = self._selector.select(ranked)
             pack = self._assembler.assemble(
-                selected, question=analysis.question, pinned_knowledge_id=context_knowledge_id
+                selected,
+                question=analysis.question,
+                pinned_knowledge_id=context_knowledge_id,
+                **scoped(scope),
             )
             self._context_validator.validate(pack)
             context_ms = (perf_counter() - start) * 1000

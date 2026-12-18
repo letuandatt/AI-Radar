@@ -10,6 +10,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, fi
 from app.api.account_boundary import AccountBoundary
 from app.services.email.models import normalize_email
 from app.services.identity.limits import Limited
+from app.services.identity.policy import Principal
 from app.services.identity.registration import Registration
 
 router = APIRouter(prefix="/api/v1/auth")
@@ -97,7 +98,14 @@ class SessionView(BaseModel):
 def present(request: Request, response: Response, row: sqlite3.Row | None, raw: str) -> SessionView:
     boundary: AccountBoundary = request.app.state.accounts
     return SessionView(
-        viewer=Viewer(**dict(row), permissions=[]) if row else None,
+        viewer=Viewer(
+            id=row["id"],
+            display_name=row["display_name"],
+            role=row["role"],
+            permissions=sorted(Principal(row["id"], row["role"], row["auth_version"]).permissions),
+        )
+        if row
+        else None,
         csrf_token=boundary.token(raw, guest=False)
         if row
         else boundary.issue_guest(request, response),

@@ -1,6 +1,7 @@
+import { useAccess } from '../identity';
 import { useState } from 'react';
 import { AddKnowledgeModal } from '../components/knowledge/AddKnowledgeModal';
-import { useGetSourceHealth } from '../api/generated';
+import { useGetSourceHealth, useGetKnowledgeFacets } from '../api/generated';
 import { KnowledgeFilters } from '../components/knowledge/KnowledgeFilters';
 import {
   KnowledgeResults,
@@ -31,7 +32,10 @@ export function KnowledgePage() {
 
   const table = useSchema('table');
   const filters = useSchema('filter');
-  const sources = useGetSourceHealth();
+  const { accounts, can } = useAccess();
+  const health = useGetSourceHealth({ query: { enabled: !accounts, retry: false } });
+  const facets = useGetKnowledgeFacets({ query: { enabled: accounts, retry: false } });
+  const sources = accounts ? facets : health;
 
   const backTo = `/knowledge${params.size ? `?${params}` : ''}`;
 
@@ -43,7 +47,7 @@ export function KnowledgePage() {
 
   return (
     <>
-      {adding && <AddKnowledgeModal onClose={() => setAdding(false)} />}
+      {can('knowledge.add') && adding && <AddKnowledgeModal onClose={() => setAdding(false)} />}
       <section className="edition-heading">
         <div className="eyebrow">
           <span className="signal-dot" />
@@ -61,9 +65,9 @@ export function KnowledgePage() {
               <br />
               Read, connect, explore.
             </p>
-            <button className="pill-button" onClick={() => setAdding(true)}>
+            {can('knowledge.add') && <button className="pill-button" onClick={() => setAdding(true)}>
               Add a story +
-            </button>
+            </button>}
           </div>
         </div>
       </section>

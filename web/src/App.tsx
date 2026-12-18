@@ -1,3 +1,4 @@
+import { useAccess } from './identity';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 
@@ -89,16 +90,17 @@ function SettingsPage() {
 }
 
 export function App() {
+  const { can } = useAccess();
   return (
     <ErrorBoundary>
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<DashboardPage />} />
-          <Route path="admin/*" element={
+          {can('monitoring.read') && <Route path="admin/*" element={
             <Suspense fallback={<p role="status">Loading dashboard…</p>}>
               <Admin />
             </Suspense>
-          } />
+          } />}
 
           <Route
             path="knowledge"

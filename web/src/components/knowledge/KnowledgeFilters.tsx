@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 
-import type { SourceHealth, UISchema } from '../../api/generated';
+import type { SourceFacet, UISchema } from '../../api/generated';
 import { allowedFields } from '../../hooks/useSchema';
 import {
   emptyState,
@@ -16,7 +16,7 @@ export function KnowledgeFilters({
 }: {
   schema: UISchema;
   initial: FilterState;
-  sources: SourceHealth[];
+  sources: SourceFacet[];
   onApply: (value: FilterState) => void;
 }) {
   const [draft, setDraft] = useState(initial);

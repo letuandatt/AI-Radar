@@ -19,7 +19,7 @@ export async function apiFetch<T>(
   const headers = new Headers(options?.headers);
   headers.set('Content-Type', 'application/json');
   headers.delete('Authorization');
-  if (['POST', 'PUT'].includes(options?.method?.toUpperCase() ?? '')) {
+  if (url !== '/api/v1/auth/session') {
     Object.entries(session.headers).forEach(([name, value]) => headers.set(name, value));
   }
   const response = await fetch(url, {

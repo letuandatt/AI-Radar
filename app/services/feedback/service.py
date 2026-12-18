@@ -36,7 +36,10 @@ class FeedbackService:
 
     def get_user_preferences(self) -> UserPreferences:
         """Aggregate only live rated items; duplicate topic labels count once per item."""
-        rows = self._access.list_user_feedback_topics()
+        return self.preferences_for(self._access.list_user_feedback_topics())
+
+    @staticmethod
+    def preferences_for(rows: list[dict[str, Any]]) -> UserPreferences:
         counts: dict[str, dict[str, int]] = defaultdict(lambda: {"useful": 0, "not_useful": 0})
         for row in rows:
             topics = json.loads(row["metadata_json"]).get("topics", [])
@@ -53,7 +56,8 @@ class FeedbackService:
         """Apply the explicit choice once; no model call and no cumulative boosting."""
         return adjusted_importance(base_score, rating)
 
-    def _view(self, row: dict[str, Any]) -> UserFeedback:
+    @staticmethod
+    def _view(row: dict[str, Any]) -> UserFeedback:
         score = ImportanceScore.model_validate(row["score"]) if row["score"] else None
         base = (
             0.7 * score.rule_score + 0.3 * score.llm_score
@@ -67,7 +71,5 @@ class FeedbackService:
             rating=row["rating"],
             updated_at=row["updated_at"],
             base_score=base,
-            adjusted_score=self.adjust_importance_score(base, row["rating"])
-            if base is not None
-            else None,
+            adjusted_score=adjusted_importance(base, row["rating"]) if base is not None else None,
         )

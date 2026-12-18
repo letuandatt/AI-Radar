@@ -1,3 +1,4 @@
+import { useAccess } from '../identity';
 import { AskAIButton } from '../components/chat/AskAIButton';
 /** Landing page: stories ordered by when they were added to the collection. */
 
@@ -30,6 +31,7 @@ const channels = [
 
 /** Landing page: the latest ten publications, presented as an editorial reading list. */
 export function DashboardPage() {
+  const { can } = useAccess();
   const [channel, setChannel] = useState(0);
   const [offset, setOffset] = useState(0);
 
@@ -131,7 +133,7 @@ export function DashboardPage() {
         <Cover variant={0} large />
       </section>
 
-      <ReadingOverview />
+      {can('operations.read') && <ReadingOverview />}
 
       <section className="feed-section" aria-label="Stories">
         <div className="section-heading">

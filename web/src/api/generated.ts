@@ -694,6 +694,12 @@ export interface NotificationDeliveryView {
   updated_at: string;
 }
 
+export interface Quota {
+  limit: number;
+  reset_at: string;
+  used: number;
+}
+
 export type RepositoryStatisticsByDateRange = {[key: string]: number};
 
 export type RepositoryStatisticsBySource = {[key: string]: number};
@@ -835,6 +841,11 @@ export interface SessionView {
   recovery_enabled?: boolean;
   registration_enabled: boolean;
   viewer: Viewer | null;
+}
+
+export interface SourceFacet {
+  source_name: string;
+  source_type: string;
 }
 
 /**
@@ -2743,6 +2754,107 @@ export const useAddKnowledge = <TError = ApiError | void,
       return useMutation(getAddKnowledgeMutationOptions(options), queryClient);
     }
 
+export const getGetKnowledgeFacetsUrl = () => {
+
+
+
+
+  return `/api/v1/knowledge/facets`
+}
+
+/**
+ * @summary Facets
+ */
+export const getKnowledgeFacets = async ( options?: Parameters<typeof apiFetch>[1]): Promise<SourceFacet[]> => {
+
+  return apiFetch<SourceFacet[]>(getGetKnowledgeFacetsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetKnowledgeFacetsQueryKey = () => {
+    return [
+    `/api/v1/knowledge/facets`
+    ] as const;
+    }
+
+
+export const getGetKnowledgeFacetsQueryOptions = <TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetKnowledgeFacetsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getKnowledgeFacets>>> = ({ signal }) => getKnowledgeFacets({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetKnowledgeFacetsQueryResult = NonNullable<Awaited<ReturnType<typeof getKnowledgeFacets>>>
+export type GetKnowledgeFacetsQueryError = ApiError
+
+
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeFacets>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeFacets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeFacets>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeFacets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Facets
+ */
+
+export function useGetKnowledgeFacets<TData = Awaited<ReturnType<typeof getKnowledgeFacets>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeFacets>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetKnowledgeFacetsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getFilterKnowledgeUrl = () => {
 
 
@@ -3442,6 +3554,107 @@ export function useGetLlmUsage<TData = Awaited<ReturnType<typeof getLlmUsage>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetLlmUsageQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMyQuotaUrl = () => {
+
+
+
+
+  return `/api/v1/me/quota`
+}
+
+/**
+ * @summary My Quota
+ */
+export const getMyQuota = async ( options?: Parameters<typeof apiFetch>[1]): Promise<Quota> => {
+
+  return apiFetch<Quota>(getGetMyQuotaUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyQuotaQueryKey = () => {
+    return [
+    `/api/v1/me/quota`
+    ] as const;
+    }
+
+
+export const getGetMyQuotaQueryOptions = <TData = Awaited<ReturnType<typeof getMyQuota>>, TError = ApiError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyQuota>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyQuotaQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyQuota>>> = ({ signal }) => getMyQuota({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyQuota>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyQuotaQueryResult = NonNullable<Awaited<ReturnType<typeof getMyQuota>>>
+export type GetMyQuotaQueryError = ApiError
+
+
+export function useGetMyQuota<TData = Awaited<ReturnType<typeof getMyQuota>>, TError = ApiError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyQuota>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyQuota>>,
+          TError,
+          Awaited<ReturnType<typeof getMyQuota>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyQuota<TData = Awaited<ReturnType<typeof getMyQuota>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyQuota>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyQuota>>,
+          TError,
+          Awaited<ReturnType<typeof getMyQuota>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyQuota<TData = Awaited<ReturnType<typeof getMyQuota>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyQuota>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary My Quota
+ */
+
+export function useGetMyQuota<TData = Awaited<ReturnType<typeof getMyQuota>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyQuota>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyQuotaQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

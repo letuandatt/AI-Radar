@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from app.config.qa import QAConfig
+from app.models.read_scope import ReadScope, scoped
 from app.services.qa.models import (
     Candidate,
     QANotFoundError,
@@ -56,6 +57,7 @@ class SemanticSearcher:
         *,
         filters: BrowseQuery | None = None,
         top_k: int | None = None,
+        scope: ReadScope | None = None,
     ) -> list[Candidate]:
         """Return up to the multiplied limit in retrieval order, preserving raw scores."""
         limit = self._limit(top_k)
@@ -66,7 +68,7 @@ class SemanticSearcher:
             return []
 
         try:
-            candidate_ids = self._browse.matching_ids(eligible)
+            candidate_ids = self._browse.matching_ids(eligible, **scoped(scope))
             if not candidate_ids:
                 return []
             response = self._retrieval.search(
@@ -91,22 +93,23 @@ class SemanticSearcher:
         *,
         filters: BrowseQuery | None = None,
         top_k: int | None = None,
+        scope: ReadScope | None = None,
         context_knowledge_id: str | None = None,
     ) -> list[RankedCandidate]:
         """Rank query hits and keep the selected chat item in the first slot."""
         limit = self._limit(top_k)
         if context_knowledge_id is None:
-            hits = self.search(analysis, filters=filters, top_k=limit)
+            hits = self.search(analysis, filters=filters, top_k=limit, **scoped(scope))
             return self._ranking.rank(hits, analysis, top_k=limit)
 
-        pinned = self._context_candidate(context_knowledge_id)
+        pinned = self._context_candidate(context_knowledge_id, scope)
         # Resolve relative dates once so query and related hits use identical bounds.
         eligible = self._eligible_query(analysis, filters or BrowseQuery())
         merged = {pinned.knowledge_id: pinned}
         if eligible is not None:
-            for hit in self.search(analysis, filters=eligible, top_k=limit):
+            for hit in self.search(analysis, filters=eligible, top_k=limit, **scoped(scope)):
                 merged.setdefault(hit.knowledge_id, hit)
-            for hit in self._related(pinned.knowledge_id, eligible, limit):
+            for hit in self._related(pinned.knowledge_id, eligible, limit, scope):
                 merged.setdefault(hit.knowledge_id, hit)
 
         ranked = self._ranking.rank(list(merged.values()), analysis, top_k=limit + 1)
@@ -114,9 +117,11 @@ class SemanticSearcher:
         ranked = sorted(ranked, key=lambda row: row.candidate.knowledge_id != pinned.knowledge_id)
         return [replace(row, rank=i) for i, row in enumerate(ranked[:limit], start=1)]
 
-    def _context_candidate(self, knowledge_id: str) -> Candidate:
+    def _context_candidate(self, knowledge_id: str, scope: ReadScope | None = None) -> Candidate:
         detail = self._access.get_knowledge_item(knowledge_id)
-        if detail is None:
+        if detail is None or (
+            scope is not None and not scope.allows(detail.source_type, detail.source_name)
+        ):
             raise QANotFoundError("Context knowledge item not found")
         return Candidate(
             knowledge_id=detail.id,
@@ -131,20 +136,31 @@ class SemanticSearcher:
             content_hash=detail.content_hash,
         )
 
-    def _related(self, knowledge_id: str, filters: BrowseQuery, limit: int) -> list[Candidate]:
+    def _related(
+        self, knowledge_id: str, filters: BrowseQuery, limit: int, scope: ReadScope | None = None
+    ) -> list[Candidate]:
         fetch_k = limit * self._config.retrieve_multiplier
         try:
-            response = self._retrieval.get_related_items(knowledge_id, top_k=fetch_k)
+            allowed = (
+                self._browse.matching_ids(filters, **scoped(scope))
+                if scope is not None or filters != BrowseQuery()
+                else None
+            )
+            if allowed == frozenset():
+                return []
+            response = self._retrieval.get_related_items(
+                knowledge_id,
+                top_k=fetch_k,
+                **({"candidate_ids": allowed} if allowed is not None else {}),
+            )
         except RetrievalServiceUnavailableError:
             logger.warning("Related items unavailable for QA context")
             return []
         except RetrievalError as exc:
             raise QAUnavailableError("Retrieval is unavailable") from exc
 
-        # Related retrieval hydrates live items but does not accept browse restrictions.
         rows = response.results[:fetch_k]
-        if rows and filters != BrowseQuery():
-            allowed = self._browse.matching_ids(filters)
+        if allowed is not None:
             rows = [row for row in rows if row.knowledge_id in allowed]
         return [self._to_candidate(row) for row in rows]
 

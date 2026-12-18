@@ -19,9 +19,11 @@ class Sessions:
         self.store, self.key, self.clock = store, key, clock
 
     @staticmethod
-    def _read(db: sqlite3.Connection, raw: str, now: int) -> sqlite3.Row | None:
-        row: sqlite3.Row | None = db.execute(
-            """SELECT a.id,a.role,a.display_name FROM web_sessions s
+    def read(db: sqlite3.Connection, raw: str, now: int) -> sqlite3.Row | None:
+        cursor = db.cursor()
+        cursor.row_factory = sqlite3.Row
+        row: sqlite3.Row | None = cursor.execute(
+            """SELECT a.id,a.role,a.display_name,a.auth_version FROM web_sessions s
             JOIN accounts a ON a.id=s.account_id JOIN identity_state i ON i.id=1
             WHERE s.token_hash=? AND a.status='active' AND s.revoked_at IS NULL
             AND s.auth_version=a.auth_version AND s.epoch=i.session_epoch
@@ -32,7 +34,7 @@ class Sessions:
 
     def current(self, raw: str) -> sqlite3.Row | None:
         with self.store.connection() as db:
-            return self._read(db, raw, int(self.clock()))
+            return self.read(db, raw, int(self.clock()))
 
     def login(self, email: str, password: str, ip: str, previous: str) -> str | None:
         """Reserve before hashing. Only a successful attempt releases its failure slot."""
@@ -86,7 +88,7 @@ class Sessions:
         """Revocation and its audit record share a write lock."""
         with self.store.connection(write=True) as db:
             now = int(self.clock())
-            current = self._read(db, raw, now)
+            current = self.read(db, raw, now)
             if current is None:
                 return False
             uid = current["id"]

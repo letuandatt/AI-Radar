@@ -1,3 +1,4 @@
+import { useAccess } from '../identity';
 import { AskAIButton } from '../components/chat/AskAIButton';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
@@ -83,6 +84,7 @@ function RelatedItems({ id, backTo }: { id: string; backTo: string }) {
 }
 
 export function KnowledgeDetailPage() {
+  const { can } = useAccess();
   const { id = '' } = useParams();
   const location = useLocation();
 
@@ -253,7 +255,7 @@ export function KnowledgeDetailPage() {
           );
         })}
 
-      <FeedbackButtons key={`feedback-${id}`} knowledgeId={id} />
+      {can('feedback.self') && <FeedbackButtons key={`feedback-${id}`} knowledgeId={id} />}
       <RelatedItems key={id} id={id} backTo={backTo} />
     </article>
   );

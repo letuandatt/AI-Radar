@@ -4,8 +4,10 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException, Request
 
+from app.api.dependencies import principal, read_scope, write_guard
 from app.api.v1.routes import services
 from app.services.feedback.models import FeedbackRequest, UserFeedback, UserPreferences
+from app.services.feedback.personal import PersonalFeedback
 
 router = APIRouter(prefix="/api/v1")
 
@@ -15,7 +17,15 @@ def feedback_service(request: Request):
     service = services(request).feedback
     if service is None:
         raise HTTPException(503, "Feedback is unavailable in this runtime")
-    return service
+    actor = principal(request)
+    if actor is None:
+        return service
+    guard = write_guard(request, "feedback.self")
+    if not actor.account_id or not guard:
+        raise HTTPException(401, "Session required")
+    return PersonalFeedback(
+        request.app.state.identity, actor.account_id, read_scope(request), guard
+    )
 
 
 @router.get(

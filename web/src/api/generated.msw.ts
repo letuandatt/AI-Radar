@@ -37,11 +37,13 @@ import type {
   ManualAddRequest,
   ManualAddResult,
   NotificationDeliveryView,
+  Quota,
   RegisterAccount202,
   RepositoryStatistics,
   RetrievalResponse,
   SearchRequest,
   SessionView,
+  SourceFacet,
   SourceHealth,
   Status,
   UISchema,
@@ -90,6 +92,8 @@ export const getListKnowledgeResponseMock = (overrideResponse: Partial<Extract<B
 
 export const getAddKnowledgeResponseMock = (overrideResponse: Partial<Extract<ManualAddResult, object>> = {}): ManualAddResult => ({analysis: faker.helpers.arrayElement(['ready','failed','unchanged'] as const), content_truncated: faker.datatype.boolean(), importance: faker.helpers.arrayElement(['ready','failed','skipped','unchanged'] as const), indexing: faker.helpers.arrayElement(['ready','partial','unchanged'] as const), knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(['created','existing'] as const), ...overrideResponse})
 
+export const getGetKnowledgeFacetsResponseMock = (): SourceFacet[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}})})))
+
 export const getFilterKnowledgeResponseMock = (overrideResponse: Partial<Extract<BrowsePage, object>> = {}): BrowsePage => ({items: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({content_hash: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), id: faker.string.alpha({length: {min: 10, max: 20}}), published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), topics: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined])})), undefined]), page_info: {has_next: faker.datatype.boolean(), has_prev: faker.datatype.boolean(), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), total: faker.helpers.arrayElement([faker.number.int(),null,])}, total: faker.number.int(), ...overrideResponse})
 
 export const getGetKnowledgeResponseMock = (overrideResponse: Partial<Extract<BrowseDetail, object>> = {}): BrowseDetail => ({content_text: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', fetched_at: faker.date.past().toISOString().slice(0, 19) + 'Z', id: faker.string.alpha({length: {min: 10, max: 20}}), metadata: {entities: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), summary: faker.string.alpha({length: {min: 10, max: 20}}), topics: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}})))}, published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}}), source_url: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), updated_at: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
@@ -109,6 +113,8 @@ export const getGetLlmStatusResponseMock = (overrideResponse: Partial<Extract<LL
 export const getGetLlmUsageResponseMock = (overrideResponse: Partial<Extract<LLMUsageSummary, object>> = {}): LLMUsageSummary => ({attempts: faker.number.int(), by_provider: {
         [faker.string.alphanumeric(5)]: faker.number.int()
       }, cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), estimated_attempts: faker.number.int(), period_days: faker.number.int({min: 1, max: 30}), requests: faker.number.int(), tokens_in: faker.number.int(), tokens_out: faker.number.int(), ...overrideResponse})
+
+export const getGetMyQuotaResponseMock = (overrideResponse: Partial<Extract<Quota, object>> = {}): Quota => ({limit: faker.number.int(), reset_at: faker.date.past().toISOString().slice(0, 19) + 'Z', used: faker.number.int(), ...overrideResponse})
 
 export const getListNotificationsResponseMock = (): NotificationDeliveryView[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({attempts: faker.number.int(), channel: faker.helpers.arrayElement(['log','email','zalo'] as const), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', delivery_id: faker.string.alpha({length: {min: 10, max: 20}}), digest_date: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), error_code: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), kind: faker.helpers.arrayElement(['digest','alert','system'] as const), notification_id: faker.string.alpha({length: {min: 10, max: 20}}), recipient: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(['sending','accepted','failed','unknown','skipped','not_configured'] as const), updated_at: faker.date.past().toISOString().slice(0, 19) + 'Z'})))
 
@@ -329,6 +335,18 @@ export const getAddKnowledgeMockHandler = (overrideResponse?: ManualAddResult | 
   }, options)
 }
 
+export const getGetKnowledgeFacetsMockHandler = (overrideResponse?: SourceFacet[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<SourceFacet[]> | SourceFacet[]), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/knowledge/facets', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetKnowledgeFacetsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getFilterKnowledgeMockHandler = (overrideResponse?: BrowsePage | ((info: Parameters<HttpResponseResolver<PathParams, BrowseQuery>>[0]) => Promise<BrowsePage> | BrowsePage), options?: RequestHandlerOptions) => {
   return http.post<PathParams, BrowseQuery>('*/api/v1/knowledge/search', async (info: Parameters<HttpResponseResolver<PathParams, BrowseQuery>>[0]) => {
 
@@ -408,6 +426,18 @@ export const getGetLlmUsageMockHandler = (overrideResponse?: LLMUsageSummary | (
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getGetLlmUsageResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetMyQuotaMockHandler = (overrideResponse?: Quota | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Quota> | Quota), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/me/quota', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetMyQuotaResponseMock(),
       { status: 200
       })
   }, options)
@@ -514,6 +544,7 @@ export const getAIRadarMock = () => [
   getGetHealthMockHandler(),
   getListKnowledgeMockHandler(),
   getAddKnowledgeMockHandler(),
+  getGetKnowledgeFacetsMockHandler(),
   getFilterKnowledgeMockHandler(),
   getGetKnowledgeMockHandler(),
   getGetFeedbackMockHandler(),
@@ -521,6 +552,7 @@ export const getAIRadarMock = () => [
   getGetRelatedMockHandler(),
   getGetLlmStatusMockHandler(),
   getGetLlmUsageMockHandler(),
+  getGetMyQuotaMockHandler(),
   getListNotificationsMockHandler(),
   getGetNotificationMockHandler(),
   getGetReadinessMockHandler(),
