@@ -96,6 +96,11 @@ class Settings(BaseSettings, LLMConfig):
     zalo_id_hash_key: SecretStr = Field(default=SecretStr(""), repr=False, exclude=True)
     zalo_webhook_enabled: bool = False
     zalo_replay_seconds: int = Field(default=300, ge=1, le=3600)
+    zalo_worker_count: int = Field(default=1, ge=1, le=8)
+    zalo_queue_size: int = Field(default=8, ge=1, le=100)
+    zalo_user_per_minute: int = Field(default=5, ge=1, le=120)
+    zalo_global_per_minute: int = Field(default=10, ge=1, le=240)
+    zalo_allow_remote_qa: bool = False
 
     # --- LLM Config ---
     llm_daily_budget_usd: float = Field(

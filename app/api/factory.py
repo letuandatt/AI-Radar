@@ -3,6 +3,7 @@
 import logging
 import sqlite3
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,13 +14,15 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.config import WebConfig
-from app.api.security import SecurityBoundary
+from app.api.security import CallbackPrivacy, SecurityBoundary
 from app.api.v1.chat import router as chat_router
 from app.api.v1.feedback import router as feedback_router
 from app.api.v1.llm import router as llm_router
 from app.api.v1.models import ApiError, LLMStatus
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.routes import router
+from app.api.v1.zalo import router as zalo_router
+from app.integrations.zalo.handler import ZaloWebhookHandler
 from app.services.app_service import ApplicationService
 from app.services.email.subscriber_service import SubscriberService
 from app.services.feedback.service import FeedbackService
@@ -48,6 +51,7 @@ class WebServices:
     llm_status: Callable[[], LLMStatus] | None = None
     llm_usage: Callable[[int], dict[str, Any]] | None = None
     notifications: NotificationStatusStore | None = None
+    zalo: ZaloWebhookHandler | None = None
 
 
 def create_app(
@@ -59,7 +63,20 @@ def create_app(
 ) -> FastAPI:
     """Create a bound app, or an offline schema-only app with unavailable data routes."""
     config = config or WebConfig()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        handler = getattr(app.state.services, "zalo", None)
+        if handler is not None:
+            handler.start()
+        try:
+            yield
+        finally:
+            if handler is not None:
+                handler.close()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="AI-Radar",
         version="0.6.0",
         debug=False,
@@ -68,6 +85,7 @@ def create_app(
         redoc_url=None,
     )
     app.state.services = services
+    app.include_router(zalo_router, include_in_schema=False)
     app.include_router(
         notifications_router,
         responses={code: {"model": ApiError} for code in (401, 403, 404, 422, 500, 503)},
@@ -126,4 +144,5 @@ def create_app(
         allow_headers=["Content-Type", "Authorization"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
+    app.add_middleware(CallbackPrivacy)
     return app

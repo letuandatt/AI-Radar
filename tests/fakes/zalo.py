@@ -45,3 +45,37 @@ def signed(msg_id="one", text="Xin chào 🌷", **changes):
     data = json.dumps(obj, ensure_ascii=False)
     mac = hashlib.sha256(("01" + data + str(obj["timestamp"]) + "fake-oa").encode()).hexdigest()
     return data.encode(), ["mac=" + mac]
+
+
+def webhook(path, *, chat=None, post=None, clock=lambda: NOW / 1000, **kwargs):
+    from unittest.mock import Mock
+
+    import httpx
+
+    from app.integrations.zalo.credentials import ZaloCredentials
+    from app.integrations.zalo.handler import ZaloWebhookHandler
+    from app.integrations.zalo.zalo_client import ZaloOAClient
+    from app.services.qa import ChatResponse
+    from app.storage.knowledge.notification_store import NotificationStatusStore
+    from app.storage.knowledge.zalo_store import ZaloEventStore
+
+    path.touch(exist_ok=True)
+    config = configured(sqlite_path=path, **kwargs)
+    if chat is None:
+        chat = Mock()
+        chat.ask.return_value = ChatResponse(
+            conversation_id="fake", grounded=False, answer="", confidence=0
+        )
+    if post is None:
+        post = Mock(
+            side_effect=lambda request: httpx.Response(
+                200, json={"error": 0, "data": {"message_id": "receipt", "user_id": "03"}}
+            )
+        )
+    client = ZaloOAClient(
+        ZaloCredentials.from_settings(config), transport=httpx.MockTransport(post)
+    )
+    service = ZaloWebhookHandler(
+        config, chat, ZaloEventStore(path, clock=clock), NotificationStatusStore(path), client
+    )
+    return service, post

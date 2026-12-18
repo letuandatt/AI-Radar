@@ -4,8 +4,9 @@ import base64
 import binascii
 import hmac
 
+from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.config import WebConfig
 
@@ -24,6 +25,7 @@ class SecurityBoundary:
         path = scope["path"]
         origin = headers.get(b"origin", b"").decode("latin1")
         callback = path in {"/api/webhook/brevo", "/api/email/unsubscribe"}
+        callback = callback or (path == "/api/webhook/zalo" and scope["method"] == "POST")
         # Browsers must present a configured origin (or a true same-origin request).
         host = headers.get(b"host", b"").decode("latin1")
         same_origin = f"{scope['scheme']}://{host}"
@@ -86,3 +88,22 @@ class SecurityBoundary:
             await send(message)
 
         await self.app(scope, replay, secure_send)
+
+
+class CallbackPrivacy:
+    """Set no-store even on early host and request size failures."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] != "/api/webhook/zalo":
+            await self.app(scope, receive, send)
+            return
+
+        async def protect(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        await self.app(scope, receive, protect)

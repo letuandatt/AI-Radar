@@ -7,6 +7,7 @@ This module is the single source of truth for the SQLite schema.
 import sqlite3
 
 from app.storage.knowledge.notification_schema import NOTIFICATION_STATEMENTS
+from app.storage.knowledge.zalo_schema import ZALO_DDL
 
 # =============================================================================
 # Table: knowledge_objects
@@ -344,6 +345,7 @@ CREATE TABLE IF NOT EXISTS user_feedback (
 
 ALL_DDL_STATEMENTS: list[str] = [
     *NOTIFICATION_STATEMENTS,
+    *ZALO_DDL,
     CREATE_USER_FEEDBACK_TABLE,
     CREATE_INTELLIGENCE_DOCUMENTS_TABLE,
     CREATE_DAILY_DIGESTS_TABLE,

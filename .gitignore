@@ -28,3 +28,5 @@ web/node_modules/
 web/coverage/
 web/playwright-report/
 web/test-results/
+# Process lock for the optional OA webhook worker
+*.zalo.lock
