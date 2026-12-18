@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -11,3 +11,15 @@ class ExternalAPIRequest(BaseModel):
     idempotency_key: str | None = Field(
         default=None, min_length=1, max_length=128, pattern=r"^[!-~]+$", repr=False
     )
+
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class ExternalAPIResult(BaseModel, Generic[T]):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    data: T = Field(repr=False)
+    status_code: int
+    latency_ms: float = Field(ge=0)
+    attempts: int = Field(ge=1)
+    request_id: str
