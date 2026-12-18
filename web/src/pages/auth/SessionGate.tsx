@@ -44,11 +44,13 @@ export function SessionGate({ children, verification = '' }: {
     try {
       const session = await getWebSession();
       if (turn !== generation.current) return;
-      if (session) {
-        if (!session.csrf_token) throw new Error('Invalid session');
-        clear(session.csrf_token);
+      if (session === undefined) {
+        setState('legacy');
+        return;
       }
-      setState(session || 'legacy');
+      if (!session?.csrf_token) throw new Error('Invalid session');
+      clear(session.csrf_token);
+      setState(session);
     } catch {
       if (turn === generation.current) setState('error');
     }
