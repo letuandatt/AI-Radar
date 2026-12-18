@@ -13,6 +13,7 @@ import type {
   BrowseDetail,
   BrowsePage,
   ChatResponse,
+  DeliveryState,
   DigestView,
   ForgotPassword202,
   IntegrationState,
@@ -20,6 +21,7 @@ import type {
   LLMUsageSummary,
   ManualAddResult,
   NotificationDeliveryView,
+  Profile,
   Quota,
   RegisterAccount202,
   RepositoryStatistics,
@@ -98,6 +100,14 @@ export const getGetLlmStatusResponseMock = (overrideResponse: Partial<Extract<LL
 export const getGetLlmUsageResponseMock = (overrideResponse: Partial<Extract<LLMUsageSummary, object>> = {}): LLMUsageSummary => ({attempts: faker.number.int(), by_provider: {
         [faker.string.alphanumeric(5)]: faker.number.int()
       }, cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), estimated_attempts: faker.number.int(), period_days: faker.number.int({min: 1, max: 30}), requests: faker.number.int(), tokens_in: faker.number.int(), tokens_out: faker.number.int(), ...overrideResponse})
+
+export const getGetMyNotificationsResponseMock = (overrideResponse: Partial<Extract<DeliveryState, object>> = {}): DeliveryState => ({can_change: faker.datatype.boolean(), effective_status: faker.string.alpha({length: {min: 10, max: 20}}), email_digest: faker.datatype.boolean(), ...overrideResponse})
+
+export const getSetMyNotificationsResponseMock = (overrideResponse: Partial<Extract<DeliveryState, object>> = {}): DeliveryState => ({can_change: faker.datatype.boolean(), effective_status: faker.string.alpha({length: {min: 10, max: 20}}), email_digest: faker.datatype.boolean(), ...overrideResponse})
+
+export const getGetMyProfileResponseMock = (overrideResponse: Partial<Extract<Profile, object>> = {}): Profile => ({display_name: faker.string.alpha({length: {min: 10, max: 20}}), email: faker.string.alpha({length: {min: 10, max: 20}}), email_verified: faker.datatype.boolean(), id: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), ...overrideResponse})
+
+export const getUpdateMyProfileResponseMock = (overrideResponse: Partial<Extract<Profile, object>> = {}): Profile => ({display_name: faker.string.alpha({length: {min: 10, max: 20}}), email: faker.string.alpha({length: {min: 10, max: 20}}), email_verified: faker.datatype.boolean(), id: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), ...overrideResponse})
 
 export const getGetMyQuotaResponseMock = (overrideResponse: Partial<Extract<Quota, object>> = {}): Quota => ({limit: faker.number.int(), reset_at: faker.date.past().toISOString().slice(0, 19) + 'Z', used: faker.number.int(), ...overrideResponse})
 

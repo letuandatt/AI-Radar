@@ -23,6 +23,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.feedback import router as feedback_router
 from app.api.v1.llm import router as llm_router
+from app.api.v1.me import router as me_router
 from app.api.v1.models import ApiError, LLMStatus
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.routes import router
@@ -114,6 +115,10 @@ def create_app(
             raise RuntimeError("Accounts require an initialized database")
         identity.check_mode(True)
         identity.prepare_quota()
+        app.state.publication = config.publication(
+            bool(services and services.integrations and services.integrations.email_configured)
+        )
+        app.state.publication.install(identity)
         if config.trusted_proxy:
             with identity.connection() as db:
                 if not db.execute(
@@ -145,6 +150,7 @@ def create_app(
         auth_router,
         responses={code: {"model": ApiError} for code in (400, 401, 403, 413, 415, 422, 429, 503)},
     )
+    app.include_router(me_router)
     app.state.identity = identity
     app.state.services = services
     app.state.admin_writes = bool(config.username)

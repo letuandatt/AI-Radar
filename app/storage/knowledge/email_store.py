@@ -2,7 +2,7 @@
 
 import secrets
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +25,7 @@ class EmailStore:
     """Short-lived connections allow CLI and async webhook threads to share SQLite."""
 
     def __init__(self, db_path: str | Path, policy: NotificationConfig | None = None) -> None:
+        self.review: Callable[[sqlite3.Connection, object], bool] | None = None
         self.policy = policy or NotificationConfig()
         self.path = Path(db_path).resolve()
         if not self.path.is_file():
@@ -92,6 +93,15 @@ class EmailStore:
     def event(self, email: str, message_id: str, event: str, limit: int) -> bool:
         """Count a bounce once per message; event receipt and suppression are atomic."""
         with self.connection() as conn:
+            if (
+                event in {"hard_bounce", "spam", "invalid", "blocked"}
+                and conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='account_suppression'"
+                ).fetchone()
+            ):
+                conn.execute(
+                    "INSERT OR IGNORE INTO account_suppression VALUES(?,?)", (email, event)
+                )
             if not conn.execute("SELECT 1 FROM subscribers WHERE email=?", (email,)).fetchone():
                 return False
             inserted = conn.execute(
@@ -117,23 +127,30 @@ class EmailStore:
             return True
 
     @overload
-    def claim(self, digest_id: str, email: str, *, digest_date: str) -> Claim | DeliveryOutcome: ...
+    def claim(
+        self, digest_id: str, email: str, *, digest_date: str, message: object = None
+    ) -> Claim | DeliveryOutcome: ...
     @overload
     def claim(self, digest_id: str, email: str, *, digest_date: None = None) -> str | None: ...
 
     def claim(
-        self, digest_id: str, email: str, *, digest_date: str | None = None
+        self, digest_id: str, email: str, *, digest_date: str | None = None, message: object = None
     ) -> Claim | DeliveryOutcome | str | None:
         """The original two-argument API still returns an attempt key or None."""
         email = normalize_email(email)
         with self.connection() as conn:
-            decision = self._claim(conn, digest_id, email, digest_date)
+            decision = self._claim(conn, digest_id, email, digest_date, message)
             if digest_date is None:
                 return decision.attempt_key if isinstance(decision, Claim) else None
             return decision
 
     def _claim(
-        self, conn: sqlite3.Connection, digest_id: str, email: str, day: str | None
+        self,
+        conn: sqlite3.Connection,
+        digest_id: str,
+        email: str,
+        day: str | None,
+        message: object = None,
     ) -> Claim | DeliveryOutcome:
         identity = "digest:" + digest_id
 
@@ -151,6 +168,35 @@ class EmailStore:
             "SELECT 1 FROM subscribers WHERE email=? AND active=1", (email,)
         ).fetchone():
             return skip("inactive")
+        if (
+            conn.execute("SELECT 1 FROM sqlite_master WHERE name='account_suppression'").fetchone()
+            and conn.execute("SELECT 1 FROM account_suppression WHERE email=?", (email,)).fetchone()
+        ):
+            return skip("inactive")
+        if conn.execute("SELECT 1 FROM notification_pauses WHERE channel='email'").fetchone():
+            return skip("paused")
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='accounts'").fetchone():
+            user = conn.execute(
+                "SELECT id,status FROM accounts WHERE email_key=? "
+                "AND email_verified_at IS NOT NULL",
+                (email,),
+            ).fetchone()
+            if user:
+                if (
+                    user["status"] != "active"
+                    or not conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE name='account_delivery_preferences'"
+                    ).fetchone()
+                ):
+                    return skip("account_inactive")
+                if not conn.execute(
+                    "SELECT 1 FROM account_delivery_preferences "
+                    "WHERE account_id=? AND email=? AND enabled=1",
+                    (user["id"], email),
+                ).fetchone():
+                    return skip("no_consent")
+                if not self.review or not self.review(conn, message):
+                    return skip("not_public")
         if day is None:
             saved = conn.execute(
                 "SELECT digest_date FROM daily_digests WHERE digest_id=?", (digest_id,)

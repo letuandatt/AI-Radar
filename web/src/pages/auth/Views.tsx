@@ -1,3 +1,4 @@
+import { Preferences } from '../account/Preferences';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, Check, Eye, EyeOff, Mail, Radio } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -47,11 +48,12 @@ export function Account({ session, onLogout }: { session: SessionView; onLogout(
     intro="Return to the feed or manage your session here.">
     {viewer ? <>
       <span className="eyebrow"><Check size={16} /> SIGNED IN</span>
-      <h2>{viewer.display_name}</h2>
+      {!viewer.permissions.includes("profile.self") && <h2>{viewer.display_name}</h2>}
       <p>{viewer.role === 'admin' ? 'Administrator' : 'Reader'}</p>
       {viewer.permissions.includes('chat.ask') && <ChatBalance />}
       {viewer.permissions.includes('monitoring.read') && <Link className="text-link" to="/admin">Open dashboard →</Link>}
       <Link className="text-link" to="/">Back to the feed</Link>
+      {viewer.permissions.includes('profile.self') && <Preferences onLogout={onLogout} />}
       <button className="pill-button" disabled={busy} onClick={() => void leave(false)}>Sign out</button>
       <button className="text-link" disabled={busy} onClick={() => void leave(true)}>Sign out everywhere</button>
       {failed && <p role="alert">Couldn’t confirm sign-out. Check your connection and try again.</p>}

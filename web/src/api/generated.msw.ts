@@ -27,6 +27,7 @@ import type {
   ChannelPause,
   ChatQueryRequest,
   ChatResponse,
+  DeliveryState,
   DigestView,
   Empty,
   FeedbackRequest,
@@ -38,8 +39,12 @@ import type {
   ManualAddRequest,
   ManualAddResult,
   NotificationDeliveryView,
+  PasswordChange,
+  Preference,
+  Profile,
   Quota,
   RegisterAccount202,
+  Rename,
   RepositoryStatistics,
   Reset,
   RetrievalResponse,
@@ -119,6 +124,14 @@ export const getGetLlmStatusResponseMock = (overrideResponse: Partial<Extract<LL
 export const getGetLlmUsageResponseMock = (overrideResponse: Partial<Extract<LLMUsageSummary, object>> = {}): LLMUsageSummary => ({attempts: faker.number.int(), by_provider: {
         [faker.string.alphanumeric(5)]: faker.number.int()
       }, cost_usd: faker.number.float({fractionDigits: 2}), errors: faker.number.int(), estimated_attempts: faker.number.int(), period_days: faker.number.int({min: 1, max: 30}), requests: faker.number.int(), tokens_in: faker.number.int(), tokens_out: faker.number.int(), ...overrideResponse})
+
+export const getGetMyNotificationsResponseMock = (overrideResponse: Partial<Extract<DeliveryState, object>> = {}): DeliveryState => ({can_change: faker.datatype.boolean(), effective_status: faker.string.alpha({length: {min: 10, max: 20}}), email_digest: faker.datatype.boolean(), ...overrideResponse})
+
+export const getSetMyNotificationsResponseMock = (overrideResponse: Partial<Extract<DeliveryState, object>> = {}): DeliveryState => ({can_change: faker.datatype.boolean(), effective_status: faker.string.alpha({length: {min: 10, max: 20}}), email_digest: faker.datatype.boolean(), ...overrideResponse})
+
+export const getGetMyProfileResponseMock = (overrideResponse: Partial<Extract<Profile, object>> = {}): Profile => ({display_name: faker.string.alpha({length: {min: 10, max: 20}}), email: faker.string.alpha({length: {min: 10, max: 20}}), email_verified: faker.datatype.boolean(), id: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), ...overrideResponse})
+
+export const getUpdateMyProfileResponseMock = (overrideResponse: Partial<Extract<Profile, object>> = {}): Profile => ({display_name: faker.string.alpha({length: {min: 10, max: 20}}), email: faker.string.alpha({length: {min: 10, max: 20}}), email_verified: faker.datatype.boolean(), id: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['user','admin'] as const), ...overrideResponse})
 
 export const getGetMyQuotaResponseMock = (overrideResponse: Partial<Extract<Quota, object>> = {}): Quota => ({limit: faker.number.int(), reset_at: faker.date.past().toISOString().slice(0, 19) + 'Z', used: faker.number.int(), ...overrideResponse})
 
@@ -459,6 +472,64 @@ export const getGetLlmUsageMockHandler = (overrideResponse?: LLMUsageSummary | (
   }, options)
 }
 
+export const getGetMyNotificationsMockHandler = (overrideResponse?: DeliveryState | ((info: Parameters<HttpResponseResolver>[0]) => Promise<DeliveryState> | DeliveryState), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/me/notifications', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetMyNotificationsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetMyNotificationsMockHandler = (overrideResponse?: DeliveryState | ((info: Parameters<HttpResponseResolver<PathParams, Preference>>[0]) => Promise<DeliveryState> | DeliveryState), options?: RequestHandlerOptions) => {
+  return http.put<PathParams, Preference>('*/api/v1/me/notifications', async (info: Parameters<HttpResponseResolver<PathParams, Preference>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetMyNotificationsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getChangeMyPasswordMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<PathParams, PasswordChange>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.put<PathParams, PasswordChange>('*/api/v1/me/password', async (info: Parameters<HttpResponseResolver<PathParams, PasswordChange>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getGetMyProfileMockHandler = (overrideResponse?: Profile | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Profile> | Profile), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/me/profile', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetMyProfileResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getUpdateMyProfileMockHandler = (overrideResponse?: Profile | ((info: Parameters<HttpResponseResolver<PathParams, Rename>>[0]) => Promise<Profile> | Profile), options?: RequestHandlerOptions) => {
+  return http.put<PathParams, Rename>('*/api/v1/me/profile', async (info: Parameters<HttpResponseResolver<PathParams, Rename>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getUpdateMyProfileResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getGetMyQuotaMockHandler = (overrideResponse?: Quota | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Quota> | Quota), options?: RequestHandlerOptions) => {
   return http.get('*/api/v1/me/quota', async (info: Parameters<HttpResponseResolver>[0]) => {
 
@@ -582,6 +653,11 @@ export const getAIRadarMock = () => [
   getGetRelatedMockHandler(),
   getGetLlmStatusMockHandler(),
   getGetLlmUsageMockHandler(),
+  getGetMyNotificationsMockHandler(),
+  getSetMyNotificationsMockHandler(),
+  getChangeMyPasswordMockHandler(),
+  getGetMyProfileMockHandler(),
+  getUpdateMyProfileMockHandler(),
   getGetMyQuotaMockHandler(),
   getListNotificationsMockHandler(),
   getGetNotificationMockHandler(),

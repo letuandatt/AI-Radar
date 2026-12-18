@@ -46,6 +46,20 @@ class WebConfig(BaseSettings):
     email_callbacks_enabled: bool = False
     startup_timeout: float = Field(default=15, gt=0, le=120)
 
+    def publication(self, configured: bool):
+        from app.models.read_scope import ReadScope
+        from app.services.identity.consent import Publication
+
+        return Publication(
+            ReadScope(frozenset((p.source_type, p.source_name) for p in self.public_sources)),
+            self.public_origin,
+            self.enabled
+            and self.auth_mode == "accounts"
+            and self.email_callbacks_enabled
+            and configured
+            and self.public_origin.startswith("https://"),
+        )
+
     @model_validator(mode="after")
     def validate_security(self) -> Self:
         """Reject partial credentials, wildcard hosts and insecure remote binding."""

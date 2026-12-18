@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 PUBLIC = frozenset({"health.read", "content.read", "digest.read", "search.read", "schema.read"})
-MEMBER = PUBLIC | {"feedback.self", "chat.ask", "search.semantic"}
+MEMBER = PUBLIC | {"profile.self", "feedback.self", "chat.ask", "search.semantic"}
 ADMIN = MEMBER | {
     "operations.read",
     "knowledge.add",
@@ -16,6 +16,11 @@ GRANTS = {"guest": PUBLIC, "user": MEMBER, "admin": ADMIN}
 
 # Keys must be actual FastAPI route templates, including method.
 POLICY = {
+    ("GET", "/me/profile"): "profile.self",
+    ("PUT", "/me/profile"): "profile.self",
+    ("PUT", "/me/password"): "profile.self",
+    ("GET", "/me/notifications"): "profile.self",
+    ("PUT", "/me/notifications"): "profile.self",
     ("GET", "/health"): "health.read",
     ("GET", "/ready"): "health.read",
     ("GET", "/schema/{kind}"): "schema.read",

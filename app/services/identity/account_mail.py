@@ -14,6 +14,11 @@ from app.services.email.config import EmailConfig
 def allowed(db: sqlite3.Connection, email: str) -> bool:
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='subscribers'").fetchone():
         return True
+    if (
+        db.execute("SELECT 1 FROM sqlite_master WHERE name='account_suppression'").fetchone()
+        and db.execute("SELECT 1 FROM account_suppression WHERE email=?", (email,)).fetchone()
+    ):
+        return False
     return not db.execute(
         "SELECT 1 FROM subscribers WHERE email=? AND active=0 "
         "AND coalesce(inactive_reason,'') NOT IN ('unsubscribed','personal_pause')",

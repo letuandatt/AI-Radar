@@ -33,7 +33,16 @@ def publish(
     for result in results:
         counts["skipped" if result.reused else result.status] += 1
         if result.status not in ("accepted", "skipped") or (
-            result.status == "skipped" and result.error_code not in ("inactive", "unsupported_kind")
+            result.status == "skipped"
+            and result.error_code
+            not in (
+                "inactive",
+                "unsupported_kind",
+                "no_consent",
+                "not_public",
+                "account_inactive",
+                "paused",
+            )
         ):
             failed = True
     run.set(
