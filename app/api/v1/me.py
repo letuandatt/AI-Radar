@@ -27,7 +27,11 @@ class Profile(BaseModel):
 
 class Rename(Empty):
     display_name: str
-    validate_name = field_validator("display_name")(Verify.validate_name)
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return Verify.validate_name(value)
 
 
 class PasswordChange(Empty):
