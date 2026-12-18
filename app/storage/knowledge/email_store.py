@@ -37,7 +37,7 @@ class EmailStore:
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
         """Serialize writes across processes; commit or roll back and always close."""
-        conn = sqlite3.connect(self.path, timeout=10)
+        conn = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, timeout=10)
         conn.row_factory = sqlite3.Row
         try:
             with conn:
@@ -204,6 +204,10 @@ class EmailStore:
         retryable: bool = False,
         retry_after_seconds: float | None = None,
     ) -> bool:
+        if status not in {"accepted", "unknown", "failed"}:
+            raise ValueError("Invalid email completion")
+        if status == "accepted" and (not message_id or not message_id.strip()):
+            status, message_id, error_code = "unknown", None, "missing_receipt"
         result = ChannelResult(
             status=status,
             provider_message_id=message_id,

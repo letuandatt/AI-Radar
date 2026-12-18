@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from typing import Protocol
 
 from app.core.logger import get_logger
@@ -140,6 +141,12 @@ class NotificationService:
         try:
             saved = self.store.finish(claim.delivery_id, claim.attempt_key, result)
         except Exception:
+            with suppress(Exception):
+                self.store.finish(
+                    claim.delivery_id,
+                    claim.attempt_key,
+                    ChannelResult(status="unknown", error_code="storage_uncertain"),
+                )
             saved = False
         if not saved:
             logger.warning("Notification result needs reconciliation")

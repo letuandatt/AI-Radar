@@ -3,7 +3,7 @@
 import re
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal, Self
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -18,6 +18,13 @@ Timestamp = AwareDatetime
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, frozen=True)
+
+
+def event_id(kind: Literal["alert", "system"], event_key: str) -> str:
+    """Pass the persisted event key, including the occurrence, on every retry."""
+    if not event_key.strip():
+        raise ValueError("Missing event identity")
+    return kind + ":" + str(uuid5(NAMESPACE_URL, f"ai-radar:{kind}:{event_key}"))
 
 
 class NotificationMessage(Contract):

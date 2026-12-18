@@ -333,6 +333,28 @@ knowledge, and runs analysis. It can invoke your configured LLM providers.
 Restart `python -m app.main` afterward and refresh the frontend.
 The digest archive remains empty until a separate digest workflow saves an edition.
 
+### Daily digest delivery
+
+Run one scheduler on the host that keeps the repository SQLite file. Protect
+the database and backups as subscriber data. The GitHub Actions job only runs
+the CLI in dry-run mode. The web API and job must use the same database.
+
+- Set `DIGEST_ENABLED=true` and choose channels in `.env`. The default
+  `["log"]` records a delivery without logging content. Use `[]` to disable all.
+- Before adding `email`, configure `.env.email` and the public HTTPS callback host in
+  `.env.web`. Confirm that GET `/api/email/unsubscribe` with a dummy 32-character
+  token displays the confirmation form. Verify Brevo callback authentication.
+  Disable query-string logging on the proxy. Startup only checks local settings.
+- `python scripts/send_digest.py --dry-run` checks arguments without opening
+  storage. Running without flags publishes the previous completed UTC day.
+  `--date YYYY-MM-DD` selects a completed day. Prepare refined intelligence,
+  analysis and importance scores first. The job reuses saved editions.
+- Inspect `GET /api/v1/notifications` and `GET /api/v1/notifications/{delivery_id}`.
+  Acceptance only confirms the provider took the request. Re-running the job
+  retries eligible failures once due. Reconcile ambiguous or interrupted
+  submissions with the provider. A rebuild never authorizes another edition.
+  Unmatched legacy mail history blocks publication until reconciled.
+
 ## Troubleshooting
 
 | Symptom | Check |

@@ -141,7 +141,7 @@ class TestDailyDigestPipeline:
         result = self._pipeline(store, provider, channel).run(target_date=DAY)
 
         assert result.sent is False
-        assert result.error == "Zalo API down"
+        assert result.error == "Channel delivery failed"
         assert result.markdown  # digest content survives for retry
         assert len(result.items) == 1
         # A delivery-only retry re-sends the SAME markdown
@@ -177,3 +177,4 @@ class TestDailyDigestPipeline:
         channel = LogChannel()
         assert channel.send("# Digest") is True
         assert channel.name == "log"
+        assert "# Digest" not in caplog.text

@@ -237,7 +237,6 @@ class TestGitHubWorkflows:
         base = Path(".github/workflows")
         for name, script, group in [
             ("knowledge_update.yml", "scripts/update_knowledge.py", "knowledge-update"),
-            ("daily_digest.yml", "scripts/send_digest.py", "daily-digest"),
         ]:
             data = self._load_workflow(base / name)
 
@@ -257,9 +256,12 @@ class TestGitHubWorkflows:
             assert "checkout" in str(job["steps"][0])
             assert data["concurrency"]["group"] == group
 
-    def test_cron_schedule_order_is_update_then_digest(self):
-        update = self._load_workflow(Path(".github/workflows/knowledge_update.yml"))
+    def test_ephemeral_digest_job_is_manual_and_dry_run_only(self):
         digest = self._load_workflow(Path(".github/workflows/daily_digest.yml"))
-        assert update["on"]["schedule"][0]["cron"] < digest["on"]["schedule"][0]["cron"], (
-            "digest must run AFTER knowledge update"
-        )
+        assert set(digest["on"]) == {"workflow_dispatch"}
+        assert digest["concurrency"]["group"] == "daily-digest"
+        job = digest["jobs"]["preview-digest"]
+        assert "secrets." not in str(job)
+        assert [step["run"] for step in job["steps"] if "send_digest" in step.get("run", "")] == [
+            "python scripts/send_digest.py --dry-run"
+        ]

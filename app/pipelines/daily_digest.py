@@ -160,14 +160,9 @@ class DailyDigestPipeline:
             sent = bool(self._channel.send(markdown))
             if not sent:
                 raise ChannelSendError(f"{self._channel.name} returned failure")
-        except Exception as e:
-            error = str(e)
-            logger.error(
-                "Digest delivery FAILED via %s: %s — insights remain in the "
-                "repository; a retry re-sends only",
-                self._channel.name,
-                e,
-            )
+        except Exception:
+            error = "Channel delivery failed"
+            logger.error("Digest delivery failed. Saved insights remain available.")
 
         logger.info(
             "Digest %s: %d items, sent=%s (channel=%s)",

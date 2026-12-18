@@ -1,6 +1,7 @@
 """Local delivery and the common synchronous channel interface."""
 
 import sqlite3
+from contextlib import suppress
 from hashlib import sha256
 from typing import Literal, Protocol
 
@@ -142,6 +143,9 @@ class EmailNotificationChannel:
                 retry_after_seconds=result.retry_after_seconds,
             )
         except Exception:
+            # One best-effort write for reconciliation, never another POST.
+            with suppress(Exception):
+                store.finish(key, "unknown", None, error_code="storage_uncertain")
             saved = False
         if not saved:
             logger.warning("Email result needs reconciliation")
