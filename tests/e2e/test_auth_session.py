@@ -52,7 +52,11 @@ def test_signup_sign_in_and_revoke(tmp_path, caplog):
         res = submit(api, "login", email=email, password=password)
         assert res.status_code == 200
         viewer = res.json()["viewer"]
-        assert viewer["role"] == "user" and viewer["permissions"] == []
+        assert (
+            viewer["role"] == "user"
+            and "health.read" in viewer["permissions"]
+            and "monitoring.read" not in viewer["permissions"]
+        )
         assert api.get("/api/v1/admin/activity").status_code == 403
     assert submit(a, "logout").status_code == 204
     assert not session(a)["viewer"] and session(b)["viewer"]
