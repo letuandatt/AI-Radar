@@ -18,6 +18,7 @@ from app.api.v1.chat import router as chat_router
 from app.api.v1.feedback import router as feedback_router
 from app.api.v1.llm import router as llm_router
 from app.api.v1.models import ApiError, LLMStatus
+from app.api.v1.notifications import router as notifications_router
 from app.api.v1.routes import router
 from app.services.app_service import ApplicationService
 from app.services.email.subscriber_service import SubscriberService
@@ -29,6 +30,7 @@ from app.services.repository.browse_service import BrowseService
 from app.services.repository.query_models import InvalidQueryError, RepositoryError
 from app.services.retrieval.retrieval_models import RetrievalError
 from app.services.retrieval.retrieval_service import RetrievalService
+from app.storage.knowledge.notification_store import NotificationStatusStore
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,7 @@ class WebServices:
     llm: LLMGateway | None = None
     llm_status: Callable[[], LLMStatus] | None = None
     llm_usage: Callable[[int], dict[str, Any]] | None = None
+    notifications: NotificationStatusStore | None = None
 
 
 def create_app(
@@ -65,6 +68,10 @@ def create_app(
         redoc_url=None,
     )
     app.state.services = services
+    app.include_router(
+        notifications_router,
+        responses={code: {"model": ApiError} for code in (401, 403, 404, 422, 500, 503)},
+    )
     app.state.app_service = services.app_service if services else None
     app.include_router(
         router,

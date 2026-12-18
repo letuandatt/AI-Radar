@@ -585,6 +585,50 @@ export interface ManualAddResult {
   status: ManualAddResultStatus;
 }
 
+export type NotificationDeliveryViewChannel = typeof NotificationDeliveryViewChannel[keyof typeof NotificationDeliveryViewChannel];
+
+
+export const NotificationDeliveryViewChannel = {
+  log: 'log',
+  email: 'email',
+  zalo: 'zalo',
+} as const;
+
+export type NotificationDeliveryViewKind = typeof NotificationDeliveryViewKind[keyof typeof NotificationDeliveryViewKind];
+
+
+export const NotificationDeliveryViewKind = {
+  digest: 'digest',
+  alert: 'alert',
+  system: 'system',
+} as const;
+
+export type NotificationDeliveryViewStatus = typeof NotificationDeliveryViewStatus[keyof typeof NotificationDeliveryViewStatus];
+
+
+export const NotificationDeliveryViewStatus = {
+  sending: 'sending',
+  accepted: 'accepted',
+  failed: 'failed',
+  unknown: 'unknown',
+  skipped: 'skipped',
+  not_configured: 'not_configured',
+} as const;
+
+export interface NotificationDeliveryView {
+  attempts: number;
+  channel: NotificationDeliveryViewChannel;
+  created_at: string;
+  delivery_id: string;
+  digest_date: string | null;
+  error_code: string | null;
+  kind: NotificationDeliveryViewKind;
+  notification_id: string;
+  recipient: string;
+  status: NotificationDeliveryViewStatus;
+  updated_at: string;
+}
+
 export type RepositoryStatisticsByDateRange = {[key: string]: number};
 
 export type RepositoryStatisticsBySource = {[key: string]: number};
@@ -866,6 +910,49 @@ export type GetLlmUsageParams = {
  */
 days?: number;
 };
+
+export type ListNotificationsParams = {
+kind?: ListNotificationsKind;
+channel?: ListNotificationsChannel;
+status?: ListNotificationsStatus;
+date?: string | null;
+digest_date?: string | null;
+/**
+ * @minimum 1
+ * @maximum 200
+ */
+limit?: number;
+};
+
+export type ListNotificationsKind = typeof ListNotificationsKind[keyof typeof ListNotificationsKind] | null;
+
+
+export const ListNotificationsKind = {
+  digest: 'digest',
+  alert: 'alert',
+  system: 'system',
+} as const;
+
+export type ListNotificationsChannel = typeof ListNotificationsChannel[keyof typeof ListNotificationsChannel] | null;
+
+
+export const ListNotificationsChannel = {
+  log: 'log',
+  email: 'email',
+  zalo: 'zalo',
+} as const;
+
+export type ListNotificationsStatus = typeof ListNotificationsStatus[keyof typeof ListNotificationsStatus] | null;
+
+
+export const ListNotificationsStatus = {
+  sending: 'sending',
+  accepted: 'accepted',
+  failed: 'failed',
+  unknown: 'unknown',
+  skipped: 'skipped',
+  not_configured: 'not_configured',
+} as const;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -2404,6 +2491,215 @@ export function useGetLlmUsage<TData = Awaited<ReturnType<typeof getLlmUsage>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetLlmUsageQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListNotificationsUrl = (params?: ListNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/notifications?${stringifiedParams}` : `/api/v1/notifications`
+}
+
+/**
+ * @summary Notifications
+ */
+export const listNotifications = async (params?: ListNotificationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationDeliveryView[]> => {
+
+  return apiFetch<NotificationDeliveryView[]>(getListNotificationsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListNotificationsQueryKey = (params?: ListNotificationsParams,) => {
+    return [
+    `/api/v1/notifications`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof listNotifications>>, TError = ApiError>(params?: ListNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListNotificationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listNotifications>>> = ({ signal }) => listNotifications(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof listNotifications>>>
+export type ListNotificationsQueryError = ApiError
+
+
+export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ApiError>(
+ params: undefined |  ListNotificationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNotifications>>,
+          TError,
+          Awaited<ReturnType<typeof listNotifications>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ApiError>(
+ params?: ListNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNotifications>>,
+          TError,
+          Awaited<ReturnType<typeof listNotifications>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ApiError>(
+ params?: ListNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Notifications
+ */
+
+export function useListNotifications<TData = Awaited<ReturnType<typeof listNotifications>>, TError = ApiError>(
+ params?: ListNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListNotificationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetNotificationUrl = (deliveryId: string,) => {
+
+
+
+
+  return `/api/v1/notifications/${deliveryId}`
+}
+
+/**
+ * @summary Notification
+ */
+export const getNotification = async (deliveryId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationDeliveryView> => {
+
+  return apiFetch<NotificationDeliveryView>(getGetNotificationUrl(deliveryId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetNotificationQueryKey = (deliveryId: string,) => {
+    return [
+    `/api/v1/notifications/${deliveryId}`
+    ] as const;
+    }
+
+
+export const getGetNotificationQueryOptions = <TData = Awaited<ReturnType<typeof getNotification>>, TError = ApiError>(deliveryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetNotificationQueryKey(deliveryId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getNotification>>> = ({ signal }) => getNotification(deliveryId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: deliveryId !== null && deliveryId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getNotification>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetNotificationQueryResult = NonNullable<Awaited<ReturnType<typeof getNotification>>>
+export type GetNotificationQueryError = ApiError
+
+
+export function useGetNotification<TData = Awaited<ReturnType<typeof getNotification>>, TError = ApiError>(
+ deliveryId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotification>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNotification>>,
+          TError,
+          Awaited<ReturnType<typeof getNotification>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetNotification<TData = Awaited<ReturnType<typeof getNotification>>, TError = ApiError>(
+ deliveryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotification>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNotification>>,
+          TError,
+          Awaited<ReturnType<typeof getNotification>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetNotification<TData = Awaited<ReturnType<typeof getNotification>>, TError = ApiError>(
+ deliveryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Notification
+ */
+
+export function useGetNotification<TData = Awaited<ReturnType<typeof getNotification>>, TError = ApiError>(
+ deliveryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetNotificationQueryOptions(deliveryId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
