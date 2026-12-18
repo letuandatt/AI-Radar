@@ -138,12 +138,15 @@ class FusionRetriever:
         rrf_k: int = DEFAULT_RRF_K,
         decay_days: int = DEFAULT_DECAY_DAYS,
         max_boost: float = DEFAULT_MAX_BOOST,
+        *,
+        require_both: bool = False,
     ) -> None:
         self._vector_search = vector_search
         self._bm25_index = bm25_index
         self._rrf_k = rrf_k
         self._decay_days = decay_days
         self._max_boost = max_boost
+        self._require_both = require_both
 
     # ------------------------------------------------------------------
     # RRF Fusion
@@ -327,6 +330,8 @@ class FusionRetriever:
                 logger.error("BM25 search failed: %s", type(e).__name__)
                 failures.append(e)
 
+        if failures and self._require_both:
+            raise RuntimeError("Hybrid retrieval incomplete") from failures[0]
         if len(failures) == 2:
             raise RuntimeError("Both retrieval branches are unavailable") from failures[0]
 

@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from app.integrations.llm.provider import LLMProvider
     from app.integrations.zalo.policy import ZaloPolicy
     from app.services.email.config import EmailConfig
+    from app.services.external_api.service import ExternalAPIService
     from app.services.notification.channels import NotificationChannel
     from app.services.notification.config import ChannelName
     from app.services.notification.service import NotificationService
@@ -462,3 +463,17 @@ def publish_digest(settings: Settings, day: str, run: "RunMetrics") -> int:
         return publish(generator, lambda: create_notification_service(settings), day, run)
     finally:
         archive.close()
+
+
+def create_external_api_service(
+    settings: Settings, *, metrics: "RunMetrics|None" = None, transport: "MockTransport|None" = None
+) -> "ExternalAPIService|None":
+    """Opt in per internal job. Never register this service on web or MCP."""
+    if not settings.external_api.enabled:
+        return None
+    from app.integrations.external.client import ExternalAPIClient
+    from app.services.external_api.service import ExternalAPIService
+
+    return ExternalAPIService(
+        ExternalAPIClient(settings.external_api, transport=transport), metrics=metrics
+    )
