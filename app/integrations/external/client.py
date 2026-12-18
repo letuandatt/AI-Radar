@@ -176,16 +176,28 @@ class ExternalAPIClient:
     ) -> tuple[int, Any]:
         remaining = deadline - self.clock()
         req.extensions["timeout"] = httpx.Timeout(remaining).as_dict()
-        async with (
-            asyncio.timeout(remaining),
-            self._mock
-            or httpx.AsyncHTTPTransport(verify=True, trust_env=False, retries=0) as transport,
-        ):
-            response = await transport.handle_async_request(req)
-            try:
-                return response.status_code, await self._read(response, op, deadline)
-            finally:
-                await response.aclose()
+        response = None
+        try:
+            async with (
+                asyncio.timeout(remaining),
+                self._mock
+                or httpx.AsyncHTTPTransport(verify=True, trust_env=False, retries=0) as transport,
+            ):
+                response = await transport.handle_async_request(req)
+                try:
+                    return response.status_code, await self._read(response, op, deadline)
+                finally:
+                    await response.aclose()
+
+        except (TimeoutError, httpx.TransportError):
+            if response is None:
+                raise
+        raise ExternalAPIError(
+            "transport_error",
+            status_code=response.status_code,
+            unknown=op.method == "POST",
+            retryable=op.method == "GET",
+        )
 
     def _attempt(self, req: httpx.Request, op: Operation, deadline: float) -> tuple[int, Any]:
         post = op.method == "POST"
@@ -216,6 +228,7 @@ class ExternalAPIClient:
         start = self.clock()
         deadline = start + self.config.timeout
         attempts = 0
+        uncertain = False
         error: ExternalAPIError
         try:
             if not self.config.enabled:
@@ -245,6 +258,7 @@ class ExternalAPIClient:
                         attempts=attempts,
                         latency_ms=(self.clock() - start) * 1000,
                     )
+                uncertain |= error.unknown
                 protected = (
                     op.idempotent
                     and bool(idempotency_key)
@@ -260,6 +274,9 @@ class ExternalAPIClient:
                     error.code = "retry_deferred"
                     break
                 self.pause(wait)
+        if uncertain:
+            error.unknown = True
+            error.retryable = False
         error.request_id = request_id
         error.attempts = attempts
         error.latency_ms = (self.clock() - start) * 1000
