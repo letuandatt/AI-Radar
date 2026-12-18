@@ -1,0 +1,105 @@
+"""Short SQLite transactions shared by the account CLI and Web API."""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from uuid import uuid4
+
+from app.storage.knowledge.identity_schema import DDL, VERSION
+
+
+class IdentityStore:
+    """Explicit bootstrap is the only operation allowed to create a database."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path).resolve()
+
+    @contextmanager
+    def connection(
+        self, *, write: bool = False, create: bool = False
+    ) -> Iterator[sqlite3.Connection]:
+        mode = "rwc" if create else "rw" if write else "ro"
+        db = sqlite3.connect(self.path.as_uri() + "?mode=" + mode, uri=True, timeout=1)
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            with db:
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                yield db
+        finally:
+            db.close()
+
+    @staticmethod
+    def _state(db: sqlite3.Connection) -> sqlite3.Row | None:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='identity_state'").fetchone():
+            return None
+        row: sqlite3.Row | None = db.execute("SELECT * FROM identity_state WHERE id=1").fetchone()
+        if not row or row["version"] != VERSION:
+            raise RuntimeError("Unsupported identity schema")
+        return row
+
+    def prepare(self) -> None:
+        """Apply all DDL atomically, without committing unrelated migrations."""
+        with self.connection(write=True, create=True) as db:
+            if self._state(db) is None:
+                for statement in DDL:
+                    db.execute(statement)
+                db.execute("INSERT INTO identity_state(id,version) VALUES(1,?)", (VERSION,))
+
+    def check_mode(self, accounts: bool) -> None:
+        """Refuse accidental legacy access after the data cutover."""
+        with self.connection() as db:
+            row = self._state(db)
+            if not accounts:
+                if row and row["activated_at"] is not None:
+                    raise RuntimeError("This database requires accounts mode")
+                return
+            if (
+                not row
+                or not row["owner_id"]
+                or not db.execute(
+                    "SELECT 1 FROM accounts WHERE role='admin' AND status='active'"
+                ).fetchone()
+            ):
+                raise RuntimeError("Bootstrap an active administrator before starting accounts")
+
+    @staticmethod
+    def audit(
+        db: sqlite3.Connection, now: int, action: str, actor: str | None, outcome: str = "ok"
+    ) -> None:
+        db.execute(
+            "INSERT INTO security_events(occurred_at,actor_id,target_id,action,outcome,"
+            "request_id) VALUES(?,?,?,?,?,?)",
+            (now, actor, actor, action, outcome, str(uuid4())),
+        )
+
+    @staticmethod
+    def insert_account(
+        db: sqlite3.Connection,
+        email: str,
+        name: str,
+        encoded: str,
+        now: int,
+        *,
+        admin: bool = False,
+    ) -> str:
+        uid = str(uuid4())
+        db.execute(
+            "INSERT INTO accounts(id,email_key,display_name,password_hash,role,status,"
+            "email_verified_at,created_at,updated_at) VALUES(?,?,?,?,?,'active',?,?,?)",
+            (uid, email, name, encoded, "admin" if admin else "user", now, now, now),
+        )
+        return uid
+
+    def bootstrap(self, email: str, encoded: str, now: int) -> str:
+        """Claim the old repository once, with the operator physically present."""
+        self.prepare()
+        with self.connection(write=True) as db:
+            state = self._state(db)
+            if not state or state["owner_id"] or db.execute("SELECT 1 FROM accounts").fetchone():
+                raise RuntimeError("Already initialized")
+            uid = self.insert_account(db, email, "Administrator", encoded, now, admin=True)
+            db.execute("UPDATE identity_state SET owner_id=? WHERE id=1", (uid,))
+            self.audit(db, now, "bootstrap", uid)
+            return uid

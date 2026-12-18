@@ -35,6 +35,7 @@ from app.services.repository.browse_service import BrowseService
 from app.services.repository.query_models import InvalidQueryError, RepositoryError
 from app.services.retrieval.retrieval_models import RetrievalError
 from app.services.retrieval.retrieval_service import RetrievalService
+from app.storage.knowledge.identity_store import IdentityStore
 from app.storage.knowledge.notification_store import NotificationStatusStore
 
 
@@ -63,6 +64,7 @@ def create_app(
     *,
     config: WebConfig | None = None,
     subscribers: SubscriberService | None = None,
+    identity: IdentityStore | None = None,
     webhook_secret: str = "",
 ) -> FastAPI:
     """Create a bound app, or an offline schema-only app with unavailable data routes."""
@@ -88,6 +90,13 @@ def create_app(
         docs_url="/api/v1/docs" if config.docs_enabled else None,
         redoc_url=None,
     )
+    if config.auth_mode == "accounts":
+        if not identity:
+            raise RuntimeError("Accounts require an initialized database")
+        identity.check_mode(True)
+    elif identity and identity.path.exists():
+        identity.check_mode(False)
+    app.state.identity = identity
     app.state.services = services
     app.state.admin_writes = bool(config.username)
     app.include_router(

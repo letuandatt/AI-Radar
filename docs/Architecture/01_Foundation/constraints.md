@@ -68,3 +68,12 @@ Các chức năng sau bị loại trừ khỏi kiến trúc hiện tại và kh�
 ## Kết luận
 
 Các ràng buộc trên tạo nên "khung xương" cứng cho kiến trúc AI-Radar. Mọi quyết định thiết kế chi tiết trong các View tiếp theo (Structure, Runtime, Operations) đều phải nằm gọn trong các giới hạn này. Việc tuân thủ các constraints giúp hệ thống giữ được sự đơn giản, dễ bảo trì và tập trung vào giá trị cốt lõi là Knowledge Intelligence.
+
+### Web identity transition (0.8.0 preview)
+
+The shared Basic credential remains available for legacy repositories. A separate
+loopback-only accounts mode uses the same repository SQLite file and a locally
+provisioned owner. It starts with business routes denied until individual grants
+are implemented. Preparing the identity tables does not transfer existing feedback.
+After a data cutover, legacy web startup must refuse that database. Web identities
+do not grant privileges to CLI jobs, MCP or signed callbacks.

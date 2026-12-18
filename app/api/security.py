@@ -26,6 +26,9 @@ class SecurityBoundary:
         origin = headers.get(b"origin", b"").decode("latin1")
         callback = path in {"/api/webhook/brevo", "/api/email/unsubscribe"}
         callback = callback or (path == "/api/webhook/zalo" and scope["method"] == "POST")
+        if self.config.auth_mode == "accounts" and not callback:
+            await JSONResponse({"detail": "Access denied"}, 403)(scope, receive, send)
+            return
         # Browsers must present a configured origin (or a true same-origin request).
         host = headers.get(b"host", b"").decode("latin1")
         same_origin = f"{scope['scheme']}://{host}"
