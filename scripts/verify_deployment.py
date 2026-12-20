@@ -70,11 +70,11 @@ def public(client):
     )
 
 
-def login(c, role):
+def login(c, role, *, account=None):
     session = body(get(c, API + "/auth/session"))
     require(session["viewer"] is None and any(k.secure for k in c.cookies.jar), "guest cookie")
     c.headers["X-CSRF-Token"] = session["csrf_token"]
-    prefix = "RADAR_TEST_" + role.upper()
+    prefix = "RADAR_TEST_" + (account or role).upper()
     res = body(
         c.post(
             API + "/auth/login",
