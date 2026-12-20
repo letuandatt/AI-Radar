@@ -29,7 +29,7 @@ def test_factory_creates_groq_first_chain_with_configured_models(
 
     mock_groq_create.assert_called_once()
     assert mock_groq_create.call_args.kwargs["model"] == "llama-3.3-70b-versatile"
-    mock_ollama_create.assert_called_once_with("qwen3:8b")
+    mock_ollama_create.assert_called_once_with("qwen3:8b", base_url="http://localhost:11434")
 
 
 @patch("app.integrations.llm.ollama_provider.create_ollama_chat_model")
@@ -96,6 +96,7 @@ def test_create_llm_chain_uses_settings(mock_get_settings, mock_factory_create):
     mock_settings.llm_fallback_providers = ["ollama"]
     mock_settings.groq_model = "llama-3.3-70b-versatile"
     mock_settings.ollama_model = "qwen3:8b"
+    mock_settings.ollama_base_url = "http://ollama:11434"
     mock_settings.groq_api_key = SecretStr("test-key")
     mock_settings.llm_daily_budget_usd = 5.5
     mock_settings.llm_alert_percent = 0.9
@@ -111,6 +112,7 @@ def test_create_llm_chain_uses_settings(mock_get_settings, mock_factory_create):
         primary_provider="groq",
         fallback_providers=["ollama"],
         ollama_model="qwen3:8b",
+        ollama_base_url="http://ollama:11434",
         groq_model="llama-3.3-70b-versatile",
         groq_api_key=SecretStr("test-key"),
         daily_budget_usd=5.5,

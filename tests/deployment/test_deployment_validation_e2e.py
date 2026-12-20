@@ -20,6 +20,7 @@ import yaml
 from scripts.restore import verify
 from scripts.validate_deployment import private_env, release_images, validate_config
 from scripts.verify_deployment import API, login, public, runtime_image, synthetic
+from tests.deployment.resources import exercise
 from tests.deployment.staging_seed import INTERNAL, PUBLIC
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,7 @@ ORIGIN = "https://" + HOST
 OLLAMA = """
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import time
 class Handler(BaseHTTPRequestHandler):
     def result(self,obj):
         data=json.dumps(obj).encode()
@@ -39,8 +41,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.result({"models":[{"name":"nomic-embed-text-v2-moe"}]})
     def do_POST(self):
-        assert self.path=="/api/embed"
-        self.result({"embeddings":[[1.0]+[0.0]*767]})
+        payload=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path=="/api/embed":
+            self.result({"embeddings":[[1.0]+[0.0]*767]})
+            return
+        assert self.path=="/api/chat"
+        # Controlled service time keeps the request in flight across a stats sample.
+        time.sleep(2.5)
+        if "normalized_query" in json.dumps(payload.get("format",{})):
+            data=dict(normalized_query="container",keywords=["container"],confidence=0.9)
+        else:
+            data=dict(answer="",citation_ids=[],confidence=0.0,insufficient_context=True)
+        self.result(dict(model="qwen3:4b",created_at="2026-12-20T00:00:00Z",done=True,
+                    message=dict(role="assistant",content=json.dumps(data)),done_reason="stop",
+                    prompt_eval_count=32,eval_count=8))
 HTTPServer(("0.0.0.0",11434),Handler).serve_forever()
 """
 
@@ -301,6 +315,7 @@ def test_rehearsal(tmp_path, monkeypatch):
         ) as c:
             identities(c, monkeypatch)
         verifier(0)
+        exercise(dc, ORIGIN, ca)
         with httpx.Client(
             base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
         ) as c:
@@ -366,6 +381,8 @@ def test_rehearsal(tmp_path, monkeypatch):
         )
         print("S33 rollback through verified HTTPS seconds", round(time.monotonic() - then, 2))
         logs = dc("logs").stdout
+        assert b'"event":"request_complete"' in logs
+        assert b"S34_SECRET" not in logs
         for secret in (key, password, marker):
             if secret.encode() in logs:
                 pytest.fail("private marker in logs")

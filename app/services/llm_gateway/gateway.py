@@ -7,9 +7,8 @@ from typing import TypeVar
 from pydantic import BaseModel, PydanticUserError, ValidationError
 
 from app.core.exceptions import LLMRequestError
-from app.core.metrics import active, measure
 from app.integrations.llm.provider_chain import LLMProviderChain
-from app.integrations.llm.usage import RequestUsage, estimate_tokens, request_scope
+from app.integrations.llm.usage import RequestUsage, estimate_tokens, measured_request
 from app.services.llm_gateway.models import (
     LLMGatewayConfig,
     LLMRequest,
@@ -89,7 +88,7 @@ class LLMGateway:
     def _execute(
         self, request: LLMRequest, method: RequestType, schema: type[BaseModel] | None
     ) -> LLMResponse:
-        with measure("llm", {"request_type": method}), request_scope() as usage:
+        with measured_request(method) as usage:
             started = monotonic()
             created_at = datetime.now(UTC)
             request = _preflight(request, method, schema, self._config.max_prompt_tokens)
@@ -105,11 +104,13 @@ class LLMGateway:
                 if not isinstance(data, dict):
                     raise ValueError("Expected a structured response object")
             result_usage = _response_usage(usage, request.prompt, text)
-            for direction, total in (
-                ("in", result_usage.tokens_in),
-                ("out", result_usage.tokens_out),
-            ):
-                active.get().increment("llm_tokens_total", dict(direction=direction), total)
+            if not usage.attempts:
+                usage.record(
+                    result_usage.tokens_in,
+                    result_usage.tokens_out,
+                    result_usage.cost_usd,
+                    estimated=True,
+                )
             return LLMResponse(
                 request_id=usage.request_id,
                 request_type=method,
