@@ -12,6 +12,6 @@
 * Voice Assistant
 * Real-time Streaming Pipeline
 
-Những chức năng này được xem là hướng mở rộng cho các phiên bản tiếp theo.
-
----
+Danh sách trên ghi lại phạm vi ban đầu. Từ 0.8.0, Dashboard hỗ trợ tài khoản web,
+phân quyền Guest, User và Admin trong cùng một kho. Các kênh tích hợp giữ cơ chế
+xác thực riêng. Xem [giới hạn hiện tại](14_Limitations.md) và [quyền từng vai trò](../API.md).
