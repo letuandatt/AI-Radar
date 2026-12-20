@@ -7,6 +7,7 @@ Metrics live in ``settings.run_metrics_path`` (JSONL — one append per run).
 """
 
 import json
+import math
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -15,10 +16,42 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
+from app.core.context import run_scope
 from app.core.logger import get_logger
-from app.core.metrics import active
+from app.core.metrics import KINDS, active
 
 logger = get_logger(__name__)
+
+
+NUMERIC_FIELDS = frozenset(
+    """
+articles_fetched articles_after_dedup articles_selected objects_created objects_updated
+objects_failed objects_skipped objects_filtered sources_total sources_ok sources_failed
+llm_calls llm_tokens llm_cost_usd group_days pattern_days accepted skipped failed unknown
+not_configured content_analyzed groups_created patterns_created digest_sent
+""".split()
+)
+CODES = {
+    "status": {"running", "success", "failed", "partial"},
+    "stage": {"input", "bootstrap", "acquisition", "processing", "analysis", "report", "complete"},
+    "input_mode": {"file", "live"},
+    "digest_status": {"not_ready", "empty", "incomplete", "complete", "unavailable"},
+}
+
+
+def safe_metrics(values: dict[str, Any]) -> dict[str, Any]:
+    result = {}
+    for k, v in values.items():
+        if (
+            k in NUMERIC_FIELDS
+            and type(v) in (int, float, bool)
+            and 0 <= v <= 1e15
+            and math.isfinite(v)
+        ):
+            result[k] = v
+        elif k in CODES and type(v) is str and v in CODES[k]:
+            result[k] = v
+    return result
 
 
 @dataclass
@@ -37,10 +70,13 @@ class RunMetrics:
     def start(kind: str) -> "RunMetrics":
         """Begin a run of ``kind`` (e.g. "knowledge_update", "digest")."""
         return RunMetrics(
-            run_id=uuid.uuid4().hex[:12],
+            run_id=uuid.uuid4().hex,
             kind=kind,
             started_at=datetime.now(timezone.utc).isoformat(),
         )
+
+    def context(self):
+        return run_scope(self.run_id)
 
     def set(self, **values: Any) -> None:
         """Attach outcome fields to the run."""
@@ -53,6 +89,9 @@ class RunMetrics:
             if self.finished_at is not None:
                 return
             self._finish()
+            logger.info(
+                "run", extra={"event": "run_complete", "duration_ms": self.duration_seconds * 1000}
+            )
             status = self.metrics.get("status")
             if not status:
                 status = {
@@ -75,11 +114,11 @@ class RunMetrics:
     def to_dict(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id,
-            "kind": self.kind,
+            "kind": self.kind if self.kind in KINDS else "other",
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "duration_seconds": self.duration_seconds,
-            "metrics": self.metrics,
+            "metrics": safe_metrics(self.metrics),
         }
 
     def save_jsonl(self, path: Path) -> Path:
@@ -87,5 +126,5 @@ class RunMetrics:
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(self.to_dict(), ensure_ascii=False) + "\n")
-        logger.info("Run metrics saved: %s (%s, %.3fs)", path, self.kind, self.duration_seconds)
+        logger.info("saved", extra={"event": "run_saved"})
         return path

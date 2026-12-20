@@ -33,7 +33,7 @@ def main() -> ApplicationLifecycle:
     initialize_logging()
     lifecycle = ApplicationLifecycle()
 
-    logger.info("Application startup")
+    logger.info("Application startup", extra={"event": "startup"})
 
     try:
         start_application(lifecycle)
@@ -49,7 +49,7 @@ def main() -> ApplicationLifecycle:
     finally:
         if lifecycle.state is ApplicationState.RUNNING:
             shutdown_application(lifecycle)
-            logger.info("Application shutdown")
+            logger.info("Application shutdown", extra={"event": "shutdown"})
 
     return lifecycle
 

@@ -221,7 +221,7 @@ def create_app(
     @app.exception_handler(Exception)
     async def safe_error(request: Request, error: Exception):
         # Do not log URLs, authorization, request bodies or exception payloads.
-        logging.getLogger(__name__).error("API operation failed (%s)", type(error).__name__)
+        logging.getLogger(__name__).error("API operation failed")
         code = (
             400
             if isinstance(error, InvalidQueryError)
@@ -232,7 +232,7 @@ def create_app(
         return JSONResponse(
             {"detail": "Invalid query" if code == 400 else "Service unavailable"},
             code,
-            headers={"Cache-Control": "no-store"},
+            headers={"Cache-Control": "no-store", "X-Request-ID": request.state.request_id},
         )
 
     app.add_middleware(SecurityBoundary, config=config, accounts=accounts)
@@ -240,6 +240,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=[config.public_origin] if accounts else config.origins,
         allow_credentials=True,
+        expose_headers=["X-Request-ID"],
         allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Content-Type", "X-CSRF-Token" if accounts else "Authorization"],
     )
