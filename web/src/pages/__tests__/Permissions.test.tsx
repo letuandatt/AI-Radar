@@ -13,6 +13,7 @@ import { SessionGate } from '../auth/SessionGate';
 const server = setupServer(...handlers);
 const paths: string[] = [];
 beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   server.events.on('request:start', ({ request }) => paths.push(new URL(request.url).pathname));
   server.listen({ onUnhandledFrame: 'error' });
@@ -21,12 +22,13 @@ afterEach(() => {
   server.resetHandlers();
   paths.length = 0;
 });
-afterAll(() => { server.close(); vi.restoreAllMocks(); });
+afterAll(() => { Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal"); server.close(); vi.restoreAllMocks(); });
 
-function open(path: string, member = false) {
+function open(path: string, member: boolean | 'admin' = false) {
   server.use(...authPreview());
   if (member) server.use(http.get('*/api/v1/auth/session', () => HttpResponse.json({
-    viewer: { id: 'alice', role: 'user', display_name: 'Alice', permissions: ['feedback.self', 'chat.ask'] },
+    viewer: { id: 'alice', role: member === 'admin' ? 'admin' : 'user', display_name: 'Alice',
+      permissions: member === 'admin' ? ['monitoring.read', 'accounts.manage', 'audit.read'] : ['feedback.self', 'chat.ask'] },
     csrf_token: 'alice', registration_enabled: false,
   })));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -68,4 +70,22 @@ it('keeps the feed available without polling internal statistics', async () => {
   expect(paths).not.toContain('/api/v1/statistics');
   expect(paths).not.toContain('/api/v1/source-health');
   expect(screen.queryByRole('button', { name: 'Open chat' })).toBeNull();
+});
+
+it.each([409, 429, 403])('keeps account controls recoverable after HTTP %s', async code => {
+  server.use(
+    http.get('*/api/v1/admin/accounts', () => HttpResponse.json({
+      items: [{ id: 'bob', display_name: 'Bob', role: 'user', status: 'active',
+        created_at: '2026-01-01T00:00:00Z', masked_email: 'b***@e***' }], next_cursor: null,
+    })),
+    http.put('*/api/v1/admin/accounts/bob/role', () => new HttpResponse(null, { status: code })),
+  );
+  const user = open('/admin/accounts', 'admin');
+  await user.click(await screen.findByText('Bob'));
+  await user.click(screen.getByRole('button', { name: 'Make admin' }));
+  await user.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText(code === 403 ? /Confirm your password/ :
+    code === 409 ? /active administrator is required/ : /Too many attempts/);
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByText(/Make admin · Bob/)).toBeNull();
 });
