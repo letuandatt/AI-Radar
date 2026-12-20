@@ -1,0 +1,8 @@
+# Native Python development only. Preserve the original host data directory.
+services:
+  qdrant:
+    networks: [default]
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - ./qdrant_storage:/qdrant/storage

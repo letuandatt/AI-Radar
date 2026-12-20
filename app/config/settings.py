@@ -197,6 +197,7 @@ class Settings(BaseSettings, LLMConfig):
     )
 
     # --- Run metrics (P1.9) ---
+    backup_path: Path | None = None
     run_metrics_path: Path = Field(
         default=Path("app/storage/metrics/run_metrics.jsonl"),
         description="JSONL file receiving one metrics line per batch run.",
