@@ -64,7 +64,7 @@ def register(request: Request, body: Address, tasks: BackgroundTasks) -> dict[st
         service.accept(client_ip(request))
     except Limited as exc:
         raise too_many(exc) from None
-    tasks.add_task(service.dispatch, body.email)
+    enqueue(request, tasks, service, body.email)
     return {"detail": "If eligible, check your inbox for a verification link."}
 
 
@@ -110,6 +110,7 @@ def present(request: Request, response: Response, row: sqlite3.Row | None, raw: 
         if row
         else boundary.issue_guest(request, response),
         registration_enabled=request.app.state.registration.sender is not None,
+        recovery_enabled=request.app.state.recovery is not None,
     )
 
 
@@ -170,3 +171,74 @@ def logout(request: Request, body: Empty) -> Response:
 @router.post("/logout-all", operation_id="logoutAllSessions", status_code=204)
 def logout_all(request: Request, body: Empty) -> Response:
     return revoke(request, True)
+
+
+def enqueue(request: Request, tasks: BackgroundTasks, service: Registration, email: str) -> None:
+    worker = getattr(request.app.state, "mail_worker", None)
+    if worker:
+        tasks.add_task(worker.enqueue, service.dispatch, email)
+    else:
+        tasks.add_task(service.dispatch, email)
+
+
+class Reset(Empty):
+    token: SecretStr = Field(max_length=128)
+    new_password: SecretStr = Field(min_length=15, max_length=128)
+
+
+@router.post("/forgot-password", operation_id="forgotPassword", status_code=202)
+def forgot(request: Request, body: Address, tasks: BackgroundTasks) -> dict[str, str]:
+    service = request.app.state.recovery
+    if not service:
+        raise HTTPException(403, "Recovery unavailable")
+    try:
+        service.accept(client_ip(request))
+    except Limited as exc:
+        raise too_many(exc) from None
+    enqueue(request, tasks, service, body.email)
+    return {"detail": "If eligible, check your inbox for a reset link."}
+
+
+@router.post("/reset-password", operation_id="resetPassword", status_code=204)
+def reset_password(request: Request, body: Reset) -> Response:
+    service = request.app.state.recovery
+    if not service:
+        raise HTTPException(403, "Recovery unavailable")
+    if not service.reset(body.token.get_secret_value(), body.new_password.get_secret_value()):
+        raise HTTPException(400, "Invalid or expired link")
+    return Response(status_code=204)
+
+
+class Confirmation(Empty):
+    current_password: SecretStr = Field(min_length=15, max_length=128)
+
+
+@router.post("/reauthenticate", operation_id="reauthenticate")
+def confirm(request: Request, response: Response, body: Confirmation) -> SessionView:
+    boundary: AccountBoundary = request.app.state.accounts
+    if not boundary:
+        raise HTTPException(404, "Accounts unavailable")
+    sessions = boundary.sessions
+    with sessions.store.connection() as db:
+        address = db.execute(
+            "SELECT email_key FROM accounts WHERE id=?", (request.state.viewer["id"],)
+        ).fetchone()
+    if not address:
+        raise HTTPException(401, "Session required")
+    try:
+        raw = sessions.login(
+            address[0],
+            body.current_password.get_secret_value(),
+            client_ip(request),
+            request.cookies.get(boundary.cookie, ""),
+            reauth=True,
+        )
+    except Limited as exc:
+        raise too_many(exc) from None
+    if not raw:
+        raise HTTPException(400, "Authentication failed")
+    row = sessions.current(raw)
+    if not row:
+        raise HTTPException(401, "Session required")
+    boundary.set(response, boundary.cookie, raw)
+    return present(request, response, row, raw)

@@ -116,3 +116,18 @@ it('fails closed on a malformed successful session response', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('check your session');
   expect(screen.queryByText('Legacy content')).toBeNull();
 });
+
+it('lets a reader edit their profile and explicitly opt in to the digest', async () => {
+  const { user } = open('/login');
+  await user.type(await screen.findByLabelText('Email address'), 'reader@example.org');
+  await user.type(screen.getByLabelText('Password'), 'a long example password');
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  const field = await screen.findByLabelText('Display name');
+  await user.clear(field);
+  await user.type(field, 'Avery');
+  await user.click(screen.getByText('Save profile'));
+  expect(await screen.findByText('Avery')).toBeVisible();
+  await user.click(screen.getByText('Receive daily digest'));
+  await user.click(await screen.findByText('Pause my digest'));
+  expect(await screen.findByText('Not subscribed')).toBeVisible();
+});

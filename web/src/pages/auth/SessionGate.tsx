@@ -1,4 +1,4 @@
-import { Identity } from '../../identity';
+import { Identity, Rotation } from '../../identity';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -11,9 +11,9 @@ import './auth.css';
 
 /** Remove capability URLs before the router or the mock worker starts. */
 export function takeVerificationToken() {
-  if (location.pathname !== '/verify-email') return '';
+  if (!['/verify-email','/reset-password'].includes(location.pathname)) return '';
   const value = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
-  history.replaceState(null, '', '/verify-email');
+  history.replaceState(null, '', location.pathname);
   return value;
 }
 
@@ -86,7 +86,7 @@ export function SessionGate({ children, verification = '' }: {
   }, [load]);
 
   useEffect(() => {
-    if (pathname !== '/verify-email') token.current = '';
+    if (!['/verify-email','/reset-password'].includes(pathname)) token.current = '';
   }, [pathname]);
 
   useEffect(() => {
@@ -122,21 +122,23 @@ export function SessionGate({ children, verification = '' }: {
   if (/^\/admin(?:\/|$)/i.test(pathname) && !state.viewer?.permissions.includes('monitoring.read')) {
     return <Navigate replace to={state.viewer ? '/settings' : '/login'} />;
   }
-  if (!/^\/(login|register|verify-email|settings)\/?$/i.test(pathname)) {
-    return <Identity.Provider value={state} key={state.viewer?.id ?? 'guest'}>{children}</Identity.Provider>;
+  if (!/^\/(login|register|verify-email|forgot-password|reset-password|settings)\/?$/i.test(pathname)) {
+    return <Rotation.Provider value={change}><Identity.Provider value={state} key={state.viewer?.id ?? 'guest'}>{children}</Identity.Provider></Rotation.Provider>;
   }
   const next = new URLSearchParams(search).get('next');
   const destination = next && /^\/(?:settings|knowledge\/[a-zA-Z0-9_-]{1,128})?$/.test(next)
     ? next : '/settings';
-  const entry = (kind: 'login' | 'register' | 'verify') =>
+  const entry = (kind: 'login' | 'register' | 'verify' | 'forgot' | 'reset') =>
     state.viewer ? <Navigate replace to={kind === 'login' ? destination : '/settings'} /> :
-    <Entry key={kind} kind={kind} enabled={state.registration_enabled} token={token.current}
+    <Entry key={kind} kind={kind} enabled={state.registration_enabled} recovery={!!state.recovery_enabled} token={token.current}
       onLogin={change} refresh={() => void load()} />;
   return <Routes>
     <Route element={<AppLayout accounts />}>
       <Route path="/settings" element={<Account session={state} onLogout={() => change()} />} />
       <Route path="/login" element={entry('login')} />
       <Route path="/register" element={entry('register')} />
+      <Route path="/forgot-password" element={entry('forgot')} />
+      <Route path="/reset-password" element={entry('reset')} />
       <Route path="/verify-email" element={entry('verify')} />
       <Route path="*" element={<Navigate replace to={state.viewer ? '/settings' : '/login'} />} />
     </Route>

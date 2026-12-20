@@ -66,12 +66,31 @@ class IdentityStore:
 
     @staticmethod
     def audit(
-        db: sqlite3.Connection, now: int, action: str, actor: str | None, outcome: str = "ok"
+        db: sqlite3.Connection,
+        now: int,
+        action: str,
+        actor: str | None,
+        outcome: str = "ok",
+        *,
+        target: str | None = None,
+        change: tuple[str, str] | None = None,
     ) -> None:
-        db.execute(
+        cursor = db.execute(
             "INSERT INTO security_events(occurred_at,actor_id,target_id,action,outcome,"
             "request_id) VALUES(?,?,?,?,?,?)",
-            (now, actor, actor, action, outcome, str(uuid4())),
+            (now, actor, target or actor, action, outcome, str(uuid4())),
+        )
+        if change:
+            before, after = change
+            if {before, after} - {"active", "disabled", "admin", "user", "paused", "enabled"}:
+                raise ValueError("Invalid audit change")
+            db.execute(
+                "INSERT INTO security_changes VALUES(?,?,?)", (cursor.lastrowid, before, after)
+            )
+        db.execute(
+            "DELETE FROM security_events WHERE id IN (SELECT id FROM security_events "
+            "WHERE occurred_at<? ORDER BY occurred_at LIMIT 100)",
+            (now - 90 * 86400,),
         )
 
     @staticmethod
@@ -107,7 +126,30 @@ class IdentityStore:
     def prepare_quota(self) -> None:
         """Additive for existing A1 databases. No schema work on read requests."""
         with self.connection(write=True) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS security_changes(
+                event_id INTEGER PRIMARY KEY REFERENCES security_events(id) ON DELETE CASCADE,
+                old_value TEXT NOT NULL,new_value TEXT NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS event_order ON security_events(occurred_at,id)")
             db.execute("""CREATE TABLE IF NOT EXISTS chat_quota(
                 account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
                 utc_day INTEGER NOT NULL,used INTEGER NOT NULL CHECK(used>=0),
                 PRIMARY KEY(account_id,utc_day))""")
+
+    @staticmethod
+    def invalidate(db: sqlite3.Connection, uid: str, now: int) -> None:
+        db.execute(
+            "UPDATE accounts SET auth_version=auth_version+1,updated_at=? WHERE id=?", (now, uid)
+        )
+        db.execute(
+            "UPDATE web_sessions SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL",
+            (now, uid),
+        )
+        db.execute("DELETE FROM account_challenges WHERE account_id=?", (uid,))
+
+    @classmethod
+    def change_password(
+        cls, db: sqlite3.Connection, uid: str, encoded: str, now: int, action: str
+    ) -> None:
+        db.execute("UPDATE accounts SET password_hash=? WHERE id=?", (encoded, uid))
+        cls.invalidate(db, uid, now)
+        cls.audit(db, now, action, uid)

@@ -266,6 +266,13 @@ These models serve different purposes: `nomic-embed-text-v2-moe` generates
 embeddings; `qwen3:4b` handles LLM processing. Keep the embedding provider
 consistent with an existing collection's vectors.
 
+#### Optional accounts in 0.8.0
+
+Follow [Accounts setup and rollback](docs/Accounts.md) before enabling accounts.
+The public feed opens first. Sign in at /login to use personal features. Manage
+your profile at /settings and users at /admin/accounts. Registration starts
+closed. The existing single-operator setup stays available on legacy databases.
+
 #### Start the backend
 
 In the activated Python terminal, from the repository root:

@@ -51,7 +51,12 @@ Các nền tảng trung gian kết nối AI-Radar với người dùng cuối.
   - Nhận bản tin Daily AI Intelligence qua Zalo.
   - Đặt câu hỏi về tri thức AI qua Zalo Bot và nhận câu trả lời dựa trên Knowledge Base.
   
-*Lưu ý:* AI-Radar không có hệ thống quản lý người dùng (User Management) hay phân quyền (Authentication/Authorization) trong phiên bản đầu tiên. Người dùng tương tác với hệ thống thông qua định danh của nền tảng Zalo. Hệ thống không lưu trữ trạng thái hội thoại (session) của người dùng.
+Trong phiên bản đầu tiên, người dùng tương tác qua định danh Zalo.
+Từ 0.8.0, trình duyệt có thể mở bảng tin công khai dưới quyền Guest.
+User đăng nhập để hỏi AI và quản lý hồ sơ, đánh giá và bản tin. Admin
+quản trị tài khoản, nguồn và hoạt động của hệ thống. Phiên web tách biệt
+với Zalo và MCP. Brevo chuyển thư xác minh và đặt lại mật khẩu khi được bật.
+Sơ đồ bên dưới mô tả luồng tích hợp ban đầu.
 
 ## Sơ đồ ngữ cảnh (Context Diagram)
 

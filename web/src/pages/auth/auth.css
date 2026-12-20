@@ -39,3 +39,8 @@
   .auth-wave { display: none; }
   .site-header:has(+ main .auth-sheet) { padding-top: 0; min-height: 76px; }
 }
+.space-options details { border-top: 1px solid var(--line); padding: 15px 0; }
+.space-options summary { font-weight: 600; cursor: pointer; }
+.space-options summary::marker { color: var(--accent); }
+.space-options details > :not(summary) { margin-top: 14px; }
+.space-options .text-link { display: flex; justify-self: start; }

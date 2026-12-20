@@ -257,3 +257,22 @@
   .admin .edition-heading:has(.adm-actions > :only-child) { position: relative; }
   .admin .adm-actions > button:only-child { position: absolute; top: 24px; right: 0; }
 }
+
+.account-row { border-top: 1px solid var(--line); padding: 22px 0; overflow-wrap: anywhere; }
+.account-row summary { cursor: pointer; font-size: 18px; font-weight: 600; }
+.account-row summary::marker { color: var(--accent); }
+.account-row summary span { float: right; font-size: 13px; font-weight: 400; color: var(--muted); }
+.account-filter, .account-row .adm-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 28px; align-items: end; }
+.account-filter label, .account-confirm label { display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.account-filter :is(select,input), .account-confirm input, .account-row .adm-control {
+  padding: 10px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text);
+}
+.account-row .adm-control:hover { color: var(--accent); }
+.account-confirm { position: fixed; inset: 0; margin: auto; width: min(440px, 92vw); border: 1px solid var(--line); border-radius: 24px; padding: 28px; background: var(--surface); color: var(--text); overflow-wrap: anywhere; }
+.account-confirm::backdrop { background: #0009; }
+.account-confirm form { display: grid; gap: 16px; }
+@media (max-width: 850px) {
+  .site-header:has(nav a[href="/admin/accounts"]) { flex-wrap: wrap; gap: 4px; }
+  .site-header nav:has(a[href="/admin/accounts"]) { width: 100%; order: 3; overflow-x: auto; white-space: nowrap; height: 54px; gap: 18px; }
+  .account-row summary span { float: none; display: block; margin-top: 8px; }
+}

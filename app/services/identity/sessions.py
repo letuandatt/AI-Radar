@@ -23,7 +23,7 @@ class Sessions:
         cursor = db.cursor()
         cursor.row_factory = sqlite3.Row
         row: sqlite3.Row | None = cursor.execute(
-            """SELECT a.id,a.role,a.display_name,a.auth_version FROM web_sessions s
+            """SELECT a.id,a.role,a.display_name,a.auth_version,s.created_at FROM web_sessions s
             JOIN accounts a ON a.id=s.account_id JOIN identity_state i ON i.id=1
             WHERE s.token_hash=? AND a.status='active' AND s.revoked_at IS NULL
             AND s.auth_version=a.auth_version AND s.epoch=i.session_epoch
@@ -36,7 +36,9 @@ class Sessions:
         with self.store.connection() as db:
             return self.read(db, raw, int(self.clock()))
 
-    def login(self, email: str, password: str, ip: str, previous: str) -> str | None:
+    def login(
+        self, email: str, password: str, ip: str, previous: str, *, reauth: bool = False
+    ) -> str | None:
         """Reserve before hashing. Only a successful attempt releases its failure slot."""
         pair = keyed(self.key, "login-pair", ip, email)
         with self.store.connection(write=True) as db:
@@ -49,6 +51,14 @@ class Sessions:
             now = int(self.clock())
             if (
                 not ok
+                or (
+                    reauth
+                    and (
+                        not (live := self.read(db, previous, now))
+                        or not row
+                        or live["id"] != row["id"]
+                    )
+                )
                 or not row
                 or row["status"] != "active"
                 or not db.execute(
@@ -57,7 +67,7 @@ class Sessions:
                     (row["id"], row["auth_version"], row["password_hash"]),
                 ).fetchone()
             ):
-                self.store.audit(db, now, "login", None, "denied")
+                self.store.audit(db, now, "reauthenticate" if reauth else "login", None, "denied")
                 return None
             db.execute(
                 "UPDATE identity_limits SET hits=hits-1 WHERE bucket=? AND expires_at=?",
@@ -81,7 +91,7 @@ class Sessions:
                 SELECT ?,?,?,session_epoch,?,?,? FROM identity_state WHERE id=1""",
                 (digest(raw), uid, row["auth_version"], now, now, now + MAX_AGE),
             )
-            self.store.audit(db, now, "login", uid)
+            self.store.audit(db, now, "reauthenticate" if reauth else "login", uid)
             return raw
 
     def logout(self, raw: str, *, all_devices: bool) -> bool:
