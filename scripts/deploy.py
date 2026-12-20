@@ -36,12 +36,22 @@ def frozen_backup():
     run("deploy/backup.sh", env=compose_env())
 
 
+def schema():
+    return output(*COMPOSE, *RUN, "-m", "scripts.backup", "--schema", env=compose_env())
+
+
+def compatible(actual, expected):
+    require(len(actual) == 64 and actual == expected, "incompatible schema, stay isolated")
+
+
 def switch(args):
     current, prepared = STATE / "current", STATE / "prepared"
     target = Path.cwd()
-    if args.rollback:
+    if args.rollback and not args.dry_run:
         target = Path((STATE / "previous").read_text())
     old = Path(current.read_text()) if current.exists() else None
+    if args.rollback and prepared.exists():
+        old = Path(prepared.read_text())
     if args.dry_run:
         print("rollback" if args.rollback else "upgrade" if old else "first installation")
         print("validate -> freeze writers -> backup -> accounts -> liveness -> HTTPS")
@@ -52,7 +62,7 @@ def switch(args):
     if args.activate:
         require(prepared.read_text() == str(target), "not prepared")
     else:
-        require(not prepared.exists(), "pending cutover")
+        require(args.rollback or not prepared.exists(), "pending cutover")
         if old:
             require(old != target, "use a separate immutable checkout")
             os.chdir(old)
@@ -78,11 +88,16 @@ def switch(args):
         if old:
             os.chdir(old)
             compose("stop", "proxy", "app")
+            live = schema()
+            if args.rollback:
+                compatible(live, (STATE / "previous-schema").read_text())
             frozen_backup()
-            record("previous", old)
+            if not args.rollback:
+                record("previous-schema", live)
+                record("previous", old)
             os.chdir(target)
-        compose("up", "-d", "qdrant")
         record("prepared", target)
+        compose("up", "-d", "qdrant")
         if args.prepare:
             print(
                 "Keep traffic isolated. Complete the offline accounts checklist before --activate."
