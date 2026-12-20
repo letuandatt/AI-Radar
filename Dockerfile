@@ -13,7 +13,9 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r requ
 
 FROM nginx:alpine AS proxy
 COPY --from=web /web/dist/ /srv/web/
+COPY docker/proxy.conf /etc/nginx/nginx.conf
 USER 10001:10001
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
 
 FROM python:3.12-slim AS runtime
 ENV PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
@@ -27,12 +29,15 @@ ENV PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     BACKUP_PATH=/var/lib/ai-radar/backups
 WORKDIR /app
 RUN groupadd -g 10001 app && useradd -u 10001 -g app -M -d /app app \
- && install -d -o app -g app -m 0700 /var/lib/ai-radar
+ && install -d -o app -g app -m 0700 /var/lib/ai-radar /var/lib/ai-radar/knowledge /var/lib/ai-radar/state
 COPY --from=deps /opt/venv /opt/venv
 COPY app/ ./app/
 COPY prompts/ ./prompts/
 COPY scripts/ ./scripts/
 COPY --from=web /web/dist/ ./web/dist/
+COPY --chmod=0755 docker/entrypoint.sh /entrypoint.sh
+COPY docker/probe.py /opt/radar/probe.py
 USER 10001:10001
 EXPOSE 8000
-CMD ["python", "-m", "app.main"]
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["web"]
