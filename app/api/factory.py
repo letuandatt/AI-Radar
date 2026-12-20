@@ -16,7 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.account_boundary import AccountBoundary
 from app.api.config import WebConfig
 from app.api.dependencies import authorize
-from app.api.security import CallbackPrivacy, SecurityBoundary
+from app.api.security import CallbackPrivacy, LocalLiveness, SecurityBoundary
 from app.api.v1.admin import IntegrationConfig
 from app.api.v1.admin import router as admin_router
 from app.api.v1.admin_accounts import router as accounts_router
@@ -220,4 +220,5 @@ def create_app(
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
     app.add_middleware(CallbackPrivacy)
+    app.add_middleware(LocalLiveness)
     return app

@@ -123,3 +123,34 @@ class CallbackPrivacy:
             await send(message)
 
         await self.app(scope, receive, protect)
+
+
+class LocalLiveness:
+    """One exact loopback probe outside browser/session processing. No public API aliases."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] != "/_internal/live":
+            await self.app(scope, receive, send)
+            return
+        headers = scope["headers"]
+        client = scope.get("client")
+        allowed = (
+            client
+            and client[0] == "127.0.0.1"
+            and scope["method"] == "GET"
+            and scope.get("raw_path") == b"/_internal/live"
+            and not scope.get("query_string")
+            and [v for k, v in headers if k == b"host"] == [b"127.0.0.1:8000"]
+            and not any(
+                k in (b"forwarded", b"origin") or k.startswith(b"x-forwarded-") for k, _ in headers
+            )
+        )
+        response = JSONResponse(
+            {"status": "ok"} if allowed else {"detail": "Not found"},
+            200 if allowed else 404,
+            headers={"Cache-Control": "no-store"},
+        )
+        await response(scope, receive, send)

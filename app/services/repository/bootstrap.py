@@ -49,6 +49,7 @@ def build_repository_config(settings: Settings) -> RepositoryConfig:
     """
     return RepositoryConfig(
         sqlite_path=settings.sqlite_path,
+        backup_path=settings.backup_path,
         qdrant_url=settings.qdrant_url,
         qdrant_collection="knowledge_objects",
         bm25_index_path=settings.bm25_index_path,

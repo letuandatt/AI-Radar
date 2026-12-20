@@ -144,7 +144,9 @@ The project documentation is organized into dedicated document sets.
 
 # ⚡ Getting Started
 
-These instructions target AI-Radar 0.6.0 and use **Windows PowerShell**.
+For the containerized web app, follow [Docker setup and validation](docs/Deployment.md).
+It uses a private Qdrant service, persistent accounts and a loopback web proxy.
+The native and mock instructions below use **Windows PowerShell**.
 Run Python commands from the repository root.
 
 ## 1. Clone the project
@@ -241,12 +243,12 @@ Cohere and Zalo credentials can remain empty when those integrations are disable
 Start Docker Desktop (or your Docker engine), then:
 
 ```powershell
-docker compose up -d qdrant
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d qdrant
 docker compose ps
 Invoke-RestMethod http://127.0.0.1:6333
 ```
 
-Compose runs **Qdrant v1.19.1** on loopback port `6333` and stores data in
+The dev override runs **Qdrant v1.19.1** on loopback port `6333` and stores data in
 `./qdrant_storage`. Python and the frontend run on your host, not in Docker.
 
 If you already have a Qdrant instance, keep using its existing storage and point

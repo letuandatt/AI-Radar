@@ -1,0 +1,82 @@
+name: Container validation
+on:
+  workflow_dispatch:
+  push:
+    paths: &paths
+      - Dockerfile
+      - .dockerignore
+      - docker-compose*.yml
+      - docker/**
+      - app/**
+      - prompts/**
+      - scripts/**
+      - web/**
+      - requirements*.txt
+      - tests/deployment/**
+      - .github/workflows/container.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the filtered context before creating layers
+        run: |
+          set -eu
+          for path in app/storage/knowledge/example.db-wal app/storage/example.json app/.env.test web/.env.test app/storage/example.backup; do
+            echo S32_PRIVATE_MARKER > "$path"
+          done
+          dest="$RUNNER_TEMP/filtered-context"
+          printf 'FROM scratch\nCOPY . /\n' | docker buildx build -f - --output "type=local,dest=$dest" .
+          test -f "$dest/app/storage/knowledge/identity_store.py"
+          test -f "$dest/app/templates/email/digest.html.jinja2"
+          if grep -rql S32_PRIVATE_MARKER "$dest"; then exit 1; fi
+      - name: Build both images from this commit
+        run: |
+          set -eu
+          for pair in runtime:ai-radar proxy:ai-radar-proxy; do
+            docker buildx build --load --platform linux/${{ matrix.arch }} \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --target "${pair%:*}" -t "${pair#*:}:ci" .
+          done
+      - name: Prepare tests
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt playwright==1.66.1
+          python -m playwright install --with-deps chromium
+          python -m pytest -q tests/deployment -m 'not integration'
+      - name: Verify the selected images and exercise an isolated Compose stack
+        run: |
+          set -o pipefail
+          python -m scripts.validate_container --skip-build --image ai-radar:ci \
+            --platform linux/${{ matrix.arch }} --json | tee report.json
+      - name: Diagnose a failed smoke test on fresh volumes
+        if: failure() && hashFiles('report.json') != ''
+        env:
+          RADAR_TEST_IMAGE: ai-radar:ci
+          RADAR_TEST_PROXY: ai-radar-proxy:ci
+        run: python -m pytest tests/deployment -m integration -q --tb=short
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-${{ matrix.arch }}
+          path: report.json
+          if-no-files-found: warn

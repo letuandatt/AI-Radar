@@ -21,7 +21,7 @@ class SourceStatusStorage:
     """
 
     def __init__(self, file_path: Path | None = None) -> None:
-        self._file_path = file_path or _STATUS_FILE_PATH
+        self._file_path = file_path or Path(os.getenv("SOURCE_STATUS_PATH", _STATUS_FILE_PATH))
         self._ensure_directory_exists()
 
     def _ensure_directory_exists(self) -> None:
