@@ -525,3 +525,11 @@ Cấu trúc thư mục của AI-Radar phản ánh trực tiếp các quyết đ�
 Việc tổ chức source code theo Module và Layer giúp hệ thống dễ bảo trì, dễ mở rộng và giữ được tính nhất quán giữa tài liệu thiết kế, kiến trúc và hiện thực mã nguồn.
 
 Mọi thay đổi đối với cấu trúc dự án cần được cập nhật trong tài liệu này trước khi thực hiện trên mã nguồn.
+
+## Identity and access
+
+- `app/services/identity/` holds credentials, sessions, policy, reviews and mail.
+- `app/storage/knowledge/identity_store.py` owns transactional account changes.
+- `scripts/manage_accounts.py` handles backup, migration, recovery and digest review.
+- `web/src/pages/auth/`, `account/` and `admin/Accounts.tsx` implement the web flows.
+- [Accounts.md](Accounts.md) covers installation, staging and recovery.

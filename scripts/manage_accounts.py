@@ -1,4 +1,4 @@
-"""Provision the first administrator interactively from the project root."""
+"""Manage offline account operations from the project root."""
 
 import argparse
 import sys
@@ -12,10 +12,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.api.config import WebConfig
 from app.models.read_scope import ReadScope
 from app.services.email.models import normalize_email
-from app.services.feedback.migration import migrate
+from app.services.feedback.migration import backup_and_check, migrate
 from app.services.identity.credentials import hash_password
 from app.services.identity.reviews import approve, snapshot
 from app.storage.knowledge.identity_store import IdentityStore
+from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
 
 
 class Location(BaseSettings):
@@ -68,7 +69,70 @@ def transfer() -> int:
         return 1
 
 
+def maintenance(command: str) -> int:
+    parser = argparse.ArgumentParser(description="Offline only. Stop all writers first.")
+    if command == "backup":
+        parser.add_argument("--output", required=True, type=Path)
+    if command == "recover-admin":
+        parser.add_argument("--admin-id", required=True)
+        if not sys.stdin.isatty():
+            return 2
+    args = parser.parse_args(sys.argv[2:])
+    try:
+        store = IdentityStore(Location().sqlite_path)
+        if command == "init-repository":
+            if store.path.exists():
+                raise ValueError
+            SQLiteKnowledgeStore(store.path).close()
+        elif command == "backup":
+            with store.connection(write=True):
+                backup_and_check(store, args.output)
+        else:
+            if command == "recover-admin":
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", GetPassWarning)
+                    password = getpass("New administrator password (15–128 characters): ")
+                    if password != getpass("Repeat password: "):
+                        raise ValueError
+                encoded = hash_password(password)
+            with store.connection(write=True) as db:
+                if not store._state(db):
+                    raise ValueError
+                now = int(time.time())
+                if command == "recover-admin":
+                    if not db.execute(
+                        "UPDATE accounts SET status='active' WHERE id=? AND role='admin'",
+                        (args.admin_id,),
+                    ).rowcount:
+                        raise ValueError
+                    store.change_password(db, args.admin_id, encoded, now, "admin_recovery")
+                else:
+                    db.execute("UPDATE identity_state SET session_epoch=session_epoch+1")
+                    db.execute("DELETE FROM web_sessions")
+                    db.execute("DELETE FROM account_challenges")
+                    store.audit(db, now, "restore_invalidated", None)
+                if (
+                    db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+                    or db.execute("PRAGMA foreign_key_check").fetchone()
+                ):
+                    raise ValueError
+    except Exception:
+        print(
+            "Operation failed. Check the offline database, permissions and inputs.", file=sys.stderr
+        )
+        return 1
+    print("Completed", command)
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] in {
+        "init-repository",
+        "backup",
+        "recover-admin",
+        "invalidate-restored",
+    }:
+        return maintenance(sys.argv[1])
     if sys.argv[1:2] == ["migrate-feedback"]:
         return transfer()
     if sys.argv[1:2] == ["review-digest"] and sys.stdin.isatty():

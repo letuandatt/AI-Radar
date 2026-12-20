@@ -74,6 +74,20 @@ class WebConfig(BaseSettings):
         if self.auth_mode == "accounts":
             origin = urlsplit(self.public_origin)
             public = origin.hostname not in {"localhost", "127.0.0.1", "::1"}
+            if public:
+                name = origin.hostname or ""
+                try:
+                    routable = ip_address(name).is_global
+                except ValueError:
+                    routable = (
+                        "." in name
+                        and not name.rstrip(".").endswith((".local", ".localhost", ".internal"))
+                        and not name.replace(".", "").isdigit()
+                    )
+                if not routable:
+                    raise ValueError("Use a public host for account links")
+            elif self.trusted_proxy:
+                raise ValueError("A trusted proxy requires a public HTTPS origin")
             if public and (
                 not self.trusted_proxy
                 or origin.scheme != "https"

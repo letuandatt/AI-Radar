@@ -341,25 +341,16 @@ Dùng `request_validated` để nhận dữ liệu đúng schema cùng mã yêu 
 số lần thử và thời gian. `request_json` chỉ lấy dữ liệu. Khi POST có trạng thái
 `unknown`, đối soát với đối tác trước khi gửi lại. Không suy ra thất bại từ timeout.
 
-### Local accounts preview (0.8.0 development)
+### Accounts (0.8.0)
 
 The browser first reads `GET /api/v1/auth/session`. A 204 selects the legacy
 reader and its existing Basic authentication policy. A 200 selects the account
-preview. Check the viewer, CSRF proof and feature flags before rendering.
+reader. Check the viewer, CSRF proof and feature flags before rendering.
 Failures must not open the legacy app. The server checks the HTTP method, route and live session.
 Unknown operations and interactive documentation are blocked.
 Signed webhooks and unsubscribe callbacks retain their separate authentication.
 
-For local use, first run `python -m scripts.manage_accounts bootstrap-admin`
-at the project root in a private terminal. Confirm the same SQLITE_PATH as
-the web runtime. Record the printed owner UUID for later feedback migration.
-Set WEB_AUTH_MODE=accounts in the backend .env.web, leave WEB_USERNAME and
-WEB_PASSWORD empty, and use WEB_PUBLIC_ORIGIN=http://127.0.0.1:5173 with the
-same entry in WEB_ORIGINS. Generate a private WEB_CSRF_SECRET locally with
-`python -c "import secrets; print(secrets.token_urlsafe(32))"`. Keep it out
-of version control. Restart the web service and visit /login through the Vite
-proxy using that exact host and port. HTTP is for loopback development only.
-There is no trust in arbitrary forwarded headers.
+Follow the [installation and recovery runbook](Accounts.md) before enabling accounts.
 
 | Path under /api/v1/auth | Request | Success |
 | --- | --- | --- |
@@ -369,6 +360,9 @@ There is no trust in arbitrary forwarded headers.
 | POST /logout-all | Empty JSON object | 204 for all sessions |
 | POST /register | email | 202 with a generic message |
 | POST /verify-email | token, display_name, password | 201, then sign in |
+| POST /forgot-password | email | Generic 202 when recovery is enabled |
+| POST /reset-password | token, new_password | 204, then sign in |
+| POST /reauthenticate | current_password | 200 with fresh cookie and proof |
 
 Every browser POST or PUT requires the exact Origin, application/json and X-CSRF-Token from
 the current session response. Never log cookies or include proof in URLs.
@@ -377,11 +371,11 @@ The guest proof lasts ten minutes. Sessions expire after 30 minutes idle or
 On 401 or 403 refresh the session without replaying the POST. Honor Retry-After
 on 429. Reader GET requests also include the proof to detect stale tabs.
 
-Registration is disabled by default. Only isolated tests may pass an injected
-mailbox with WEB_REGISTRATION_ENABLED=true. No real email is sent. For a visual
-preview, run `npm --prefix web run dev:mock` and open /login directly. Use
-fictional inputs only. Open /verify-email#token=preview to exercise the demo
-confirmation. The ordinary mock reader remains available by opening / directly.
+Registration is disabled by default. Account mail uses Brevo with tracking
+disabled. Open the fragment link and submit the form to redeem a code once.
+Registration links last 30 minutes and reset links last 15 minutes.
+For a visual preview use `npm --prefix web run dev:mock` and open /login
+directly with fictional inputs. The mock home page remains the demo reader.
 
 #### Access under /api/v1
 
@@ -389,7 +383,7 @@ confirmation. The ordinary mock reader remains available by opening / directly.
 | --- | --- |
 | Guest | Health, readiness, UI schema, public feed, detail, filters, facets, keyword search, related stories and reviewed editions |
 | User | Guest operations, semantic search, personal feedback, preferences and Ask AI |
-| Admin | User operations, all live sources and saved editions, Manual Add, statistics, monitoring, deliveries and integration controls |
+| Admin | User operations, all live sources and saved editions, Manual Add, statistics, monitoring, deliveries, integration controls, account directory and audit |
 
 Admins can only read their own personal feedback and quota. Browser roles do
 not grant permissions to CLI, MCP, email, cron or Zalo.
@@ -446,3 +440,20 @@ links or incomplete aggregate provenance prevent publication. Historical
 trend and pattern samples cannot establish full membership. Unapproved
 editions stay internal. Review and archive reads never trigger generation
 or delivery. Accounts remain loopback-only.
+
+#### Account operations under /api/v1
+
+| Method and path | Access and behavior |
+| --- | --- |
+| GET, PUT /me/profile | Own verified address and name. Only display_name is writable |
+| PUT /me/password | current_password and new_password. Ends all sessions |
+| GET, PUT /me/notifications | Own email_digest consent and effective status |
+| GET /admin/accounts | Admin only. Masked address, role, status and cursor pagination |
+| PUT /admin/accounts/{account_id}/role | Admin only. user or admin |
+| PUT /admin/accounts/{account_id}/status | Admin only. active or disabled |
+| POST /admin/accounts/{account_id}/revoke-sessions | Admin only. Empty JSON object |
+| GET /admin/security-events | Admin only. Filter by UTC day, action, outcome and cursor |
+
+Directory writes require a session authenticated within five minutes and revoke
+the target's sessions and pending reset codes. Self-demotion and self-disable
+return 409. Security history is pruned in batches after 90 days.

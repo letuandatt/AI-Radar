@@ -1,4 +1,4 @@
-"""0.7.1 release smoke. External delivery and inference stay on deterministic doubles."""
+"""0.8.0 release smoke. External delivery and inference stay on deterministic doubles."""
 
 from contextlib import closing
 from functools import partial
@@ -86,7 +86,7 @@ def test_release_web(mail, tmp_path):
             zalo=handler,
         )
         app = create_app(bound, config=WebConfig(_env_file=None))
-        assert app.version == "0.7.1"
+        assert app.version == "0.8.0"
         assert not any(
             "webhook" in p or "mcp" in p or "external" in p for p in app.openapi()["paths"]
         )

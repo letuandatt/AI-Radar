@@ -271,3 +271,11 @@ Chương này đã mô tả các yêu cầu bảo mật của AI-Radar theo đ�
 Thay vì triển khai nhiều cơ chế bảo mật phức tạp ngay từ đầu, hệ thống tập trung vào việc bảo vệ các tài sản quan trọng như Secret, Configuration, Webhook và Knowledge Base thông qua các nguyên tắc thiết kế rõ ràng và phân tách trách nhiệm hợp lý.
 
 Cách tiếp cận này vừa đảm bảo mức độ an toàn cần thiết cho phiên bản hiện tại, vừa tạo nền tảng để mở rộng các cơ chế bảo mật khi quy mô hệ thống phát triển trong tương lai.
+
+## Web identity in 0.8.0
+
+The account boundary validates the live session, allowed method and object scope.
+Sensitive account changes require recent authentication and an atomic audit event.
+Passwords use Argon2id. One-use email challenges are stored as digests. Keep the
+browser proof, session cookie, full addresses and codes out of logs. Follow
+[operator recovery](../Accounts.md) after restoring any account snapshot.

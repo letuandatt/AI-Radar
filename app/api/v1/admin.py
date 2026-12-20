@@ -48,7 +48,15 @@ class IntegrationConfig(BaseModel):
                 mail = EmailConfig()
                 mail.check_delivery()
                 email_ready = (
-                    web.enabled and urlsplit(mail.public_base_url).hostname in web.allowed_hosts
+                    web.enabled
+                    and urlsplit(mail.public_base_url).hostname in web.allowed_hosts
+                    and (
+                        web.auth_mode != "accounts"
+                        or (
+                            settings.digest_enabled
+                            and mail.public_base_url.rstrip("/") == web.public_origin
+                        )
+                    )
                 )
             except (ValueError, SettingsError, OSError):
                 pass

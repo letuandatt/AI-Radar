@@ -101,7 +101,7 @@ def create_app(
         lifespan=lifespan,
         dependencies=[Depends(authorize)],
         title="AI-Radar",
-        version="0.7.1",
+        version="0.8.0",
         debug=False,
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/v1/docs" if config.docs_enabled else None,
