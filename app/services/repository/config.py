@@ -3,7 +3,7 @@
 Centralizes all configuration for the Knowledge Repository stack.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.storage.vector.index_config import VectorIndexConfig
@@ -35,6 +35,8 @@ class RepositoryConfig:
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "knowledge_objects"
     qdrant_timeout: int = 30
+    qdrant_api_key: str = field(default="", repr=False)
+    qdrant_ca_cert: str = ""
 
     # BM25
     bm25_index_path: Path = Path("app/storage/search/bm25_index.pkl")

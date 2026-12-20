@@ -2,13 +2,14 @@
 
 import json
 import os
+import ssl
 import sys
 import tempfile
 import time
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 
 
 class DirectOnly(HTTPRedirectHandler):
@@ -17,7 +18,14 @@ class DirectOnly(HTTPRedirectHandler):
 
 
 def read_json(url):
-    with build_opener(ProxyHandler({}), DirectOnly()).open(url, timeout=3) as response:
+    handlers = [ProxyHandler({}), DirectOnly()]
+    request = Request(url)
+    if url == "https://qdrant:6333/collections":
+        handlers.append(
+            HTTPSHandler(context=ssl.create_default_context(cafile=os.environ["QDRANT_CA_CERT"]))
+        )
+        request.add_header("api-key", os.environ["QDRANT_API_KEY"])
+    with build_opener(*handlers).open(request, timeout=3) as response:
         if response.status != 200 or response.headers.get_content_type() != "application/json":
             raise ValueError("Unexpected probe response")
         return json.loads(response.read(65536))

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from app.config.settings import Settings
 from app.core.exceptions import StartupError
 from app.core.logger import get_logger
+from app.storage.qdrant_tls import tls_options
 
 # Block này chỉ mypy đọc được, không ảnh hưởng runtime
 if TYPE_CHECKING:
@@ -74,7 +75,8 @@ class QdrantConnection:
 
             self._client = QdrantClient(
                 url=self._settings.qdrant_url,
-                api_key=self._settings.qdrant_api_key,
+                api_key=self._settings.qdrant_api_key or None,
+                **tls_options(self._settings.qdrant_ca_cert),
             )
 
             self._client.get_collections()

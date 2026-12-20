@@ -14,6 +14,7 @@ from app.services.embedding.factory import EmbeddingProviderFactory
 from app.services.embedding.provider import EmbeddingProvider
 from app.services.repository.config import RepositoryConfig
 from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
+from app.storage.qdrant_tls import tls_options
 from app.storage.search.bm25_index import BM25Document, BM25Index
 from app.storage.vector.index_config import VectorIndexConfig
 from app.storage.vector.qdrant_store import QdrantVectorStore
@@ -350,6 +351,10 @@ class RepositoryInitializer:
 
             response = httpx.get(
                 f"{self._config.qdrant_url}/collections",
+                headers={"api-key": self._config.qdrant_api_key}
+                if self._config.qdrant_api_key
+                else {},
+                **tls_options(self._config.qdrant_ca_cert),
                 timeout=5.0,
             )
             if response.status_code != 200:
@@ -450,6 +455,8 @@ class RepositoryInitializer:
 
         store = QdrantVectorStore(
             url=self._config.qdrant_url,
+            api_key=self._config.qdrant_api_key,
+            ca_cert=self._config.qdrant_ca_cert,
             collection_name=self._config.qdrant_collection,
             timeout=self._config.qdrant_timeout,
             index_config=index_config,

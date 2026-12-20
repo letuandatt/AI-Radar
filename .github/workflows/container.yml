@@ -7,6 +7,9 @@ on:
       - .dockerignore
       - docker-compose*.yml
       - docker/**
+      - deploy/**
+      - .github/workflows/deploy.yml
+      - .env.production.example
       - app/**
       - prompts/**
       - scripts/**
@@ -42,7 +45,7 @@ jobs:
       - name: Check the filtered context before creating layers
         run: |
           set -eu
-          for path in app/storage/knowledge/example.db-wal app/storage/example.json app/.env.test web/.env.test app/storage/example.backup; do
+          for path in app/storage/knowledge/example.db-wal app/storage/example.json app/.env.test .env.production.private web/.env.test app/storage/example.backup; do
             echo S32_PRIVATE_MARKER > "$path"
           done
           dest="$RUNNER_TEMP/filtered-context"
@@ -74,6 +77,13 @@ jobs:
           RADAR_TEST_IMAGE: ai-radar:ci
           RADAR_TEST_PROXY: ai-radar-proxy:ci
         run: python -m pytest tests/deployment -m integration -q --tb=short
+      - name: Rehearse private HTTPS deployment and recovery
+        env:
+          RADAR_STAGING_TEST: '1'
+        run: |
+          echo '127.0.0.1 radar.example.org' | sudo tee -a /etc/hosts >/dev/null
+          python -m pytest -q -s --tb=short tests/deployment/test_deployment_validation_e2e.py \
+            tests/deployment/test_backup.py::test_encrypted_roundtrip
       - uses: actions/upload-artifact@v4
         if: always()
         with:

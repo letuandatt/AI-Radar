@@ -12,7 +12,8 @@ from app.storage.knowledge.identity_store import IdentityStore
 from app.storage.knowledge.sqlite_store import SQLiteKnowledgeStore
 
 
-def seed(path: Path, state: Path, password: str) -> None:
+def seed(path: Path, state: Path, password: str, *, identifiers=None) -> None:
+    identifiers = identifiers or {"Public": "Public", "Internal": "Internal"}
     if path.exists() or state.exists():
         raise ValueError("Seed requires an empty test volume")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -24,7 +25,7 @@ def seed(path: Path, state: Path, password: str) -> None:
             knowledge.save_objects(
                 [
                     KnowledgeObject(
-                        id=source,
+                        id=identifiers[source],
                         external_id=source,
                         title=f"{source} container story",
                         source_type="rss",
@@ -52,7 +53,10 @@ def seed(path: Path, state: Path, password: str) -> None:
     with store.connection(write=True) as db:
         for name in ("alice", "bob"):
             store.insert_account(db, name + "@example.org", name, encoded, int(now.timestamp()))
-        db.execute("INSERT INTO user_feedback VALUES ('Public','useful',?)", (now.isoformat(),))
+        db.execute(
+            "INSERT INTO user_feedback VALUES (?,'useful',?)",
+            (identifiers["Public"], now.isoformat()),
+        )
     migrate(store, owner, backup=path.with_suffix(".backup"))
     state.write_text('{"acquisition_pipeline":"' + now.date().isoformat() + '"}')
 

@@ -13,6 +13,7 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r requ
 
 FROM nginx:alpine AS proxy
 COPY --from=web /web/dist/ /srv/web/
+COPY docker/proxy.prod.conf /etc/nginx/https.template
 COPY docker/proxy.conf /etc/nginx/nginx.conf
 USER 10001:10001
 ENTRYPOINT ["nginx", "-g", "daemon off;"]

@@ -104,10 +104,12 @@ class Settings(BaseSettings, LLMConfig):
     importance: ImportanceConfig = Field(default_factory=ImportanceConfig)
     qa: QAConfig = Field(default_factory=QAConfig)
 
-    cohere_api_key: str
+    cohere_api_key: str = Field(repr=False)
 
     qdrant_url: str
-    qdrant_api_key: str
+    qdrant_api_key: str = Field(repr=False)
+    qdrant_ca_cert: str = ""
+    acquisition_schedule_enabled: bool = True
 
     # Zalo OA is an optional delivery channel: batch jobs (update/digest) must
     # bootstrap without it. Empty values are rejected where Zalo is used.
