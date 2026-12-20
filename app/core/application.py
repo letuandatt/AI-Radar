@@ -10,6 +10,7 @@ from datetime import datetime
 
 from ..config.settings import get_settings
 from ..core.logger import get_logger, initialize_logging, shutdown_logging
+from ..core.metrics import active as metrics
 from ..core.registry import ComponentRegistry
 from ..core.scheduler import Job, Scheduler
 from ..fetchers.registry import (
@@ -497,9 +498,15 @@ def run_scheduled_cycle(scheduler: Scheduler, now: datetime) -> list[str]:
     executed: list[str] = []
     for job in scheduler.get_due_jobs(now):
         scheduler.mark_run(job.job_id, now)
+        metrics.get().set_gauge(
+            "scheduler_last_run_timestamp", now.timestamp(), dict(job=job.job_id)
+        )
         executed.append(job.job_id)
         try:
             job.func()
+            metrics.get().set_gauge(
+                "scheduler_last_success_timestamp", now.timestamp(), dict(job=job.job_id)
+            )
         except Exception as error:
             logger.error("Scheduled job %s failed: %s", job.job_id, error, exc_info=True)
     return executed

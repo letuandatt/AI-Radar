@@ -113,7 +113,12 @@ def start_web(
     )
     return WebServer(
         create_app(
-            bound, identity=identity, config=config, subscribers=subscribers, webhook_secret=secret
+            bound,
+            metrics_enabled=settings.metrics_enabled if settings else None,
+            identity=identity,
+            config=config,
+            subscribers=subscribers,
+            webhook_secret=secret,
         ),
         config,
     ).start()

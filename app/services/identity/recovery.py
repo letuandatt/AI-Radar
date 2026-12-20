@@ -4,6 +4,7 @@ import secrets
 import sqlite3
 import time
 
+from app.core.metrics import active as metrics
 from app.services.identity.account_mail import allowed
 from app.services.identity.credentials import hash_password
 from app.services.identity.limits import keyed, reserve
@@ -24,6 +25,9 @@ class Recovery(Registration):
                     (email,),
                 ).fetchone()
                 if not row or not allowed(db, email):
+                    metrics.get().increment(
+                        "account_mail_total", dict(purpose="reset", outcome="blocked")
+                    )
                     return
                 reserve(db, keyed(self.key, "mail-delay", email), now, 60, 1)
                 reserve(db, keyed(self.key, "mail-hour", email), now, 3600, 3)
@@ -37,7 +41,9 @@ class Recovery(Registration):
                     (digest(token), row["id"], row["auth_version"], now + 900),
                 )
             self.sender(email, token)
+            metrics.get().increment("account_mail_total", dict(purpose="reset", outcome="sent"))
         except Exception:
+            metrics.get().increment("account_mail_total", dict(purpose="reset", outcome="failed"))
             # No retry, including an ambiguous submission. Never expose the recipient.
             return
 

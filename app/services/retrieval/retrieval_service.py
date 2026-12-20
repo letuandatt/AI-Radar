@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 from app.core.logger import get_logger
+from app.core.metrics import instrument_search
 from app.services.retrieval.filter_models import MetadataFilter
 from app.services.retrieval.fusion_retriever import FusedResult, FusionRetriever
 from app.services.retrieval.metadata_filter import MetadataFilterEngine
@@ -72,6 +73,7 @@ class RetrievalService:
     def keyword_ready(self) -> bool:
         return self._bm25_index is not None and self._bm25_index.document_count > 0
 
+    @instrument_search
     def search(
         self,
         query: str,

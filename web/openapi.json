@@ -1676,6 +1676,57 @@
         "title": "ManualAddResult",
         "type": "object"
       },
+      "MetricsView": {
+        "properties": {
+          "counters": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "title": "Counters",
+            "type": "object"
+          },
+          "gauges": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "title": "Gauges",
+            "type": "object"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "histograms": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Histograms",
+            "type": "object"
+          },
+          "scope": {
+            "const": "process",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generated_at",
+          "scope",
+          "counters",
+          "gauges",
+          "histograms"
+        ],
+        "title": "MetricsView",
+        "type": "object"
+      },
       "NotificationDeliveryView": {
         "properties": {
           "attempts": {
@@ -6207,6 +6258,64 @@
           }
         },
         "summary": "My Quota"
+      }
+    },
+    "/api/v1/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Metrics"
       }
     },
     "/api/v1/notifications": {

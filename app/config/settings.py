@@ -109,6 +109,7 @@ class Settings(BaseSettings, LLMConfig):
     qdrant_url: str
     qdrant_api_key: str = Field(repr=False)
     qdrant_ca_cert: str = ""
+    metrics_enabled: bool = True
     acquisition_schedule_enabled: bool = True
 
     # Zalo OA is an optional delivery channel: batch jobs (update/digest) must

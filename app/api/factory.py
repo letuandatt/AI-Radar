@@ -1,6 +1,7 @@
 """Dependency-injected API factory. Importing/exporting schema opens no database."""
 
 import logging
+import os
 import sqlite3
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -16,6 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.account_boundary import AccountBoundary
 from app.api.config import WebConfig
 from app.api.dependencies import authorize
+from app.api.middleware import Monitoring
 from app.api.security import CallbackPrivacy, LocalLiveness, SecurityBoundary
 from app.api.v1.admin import IntegrationConfig
 from app.api.v1.admin import router as admin_router
@@ -27,8 +29,10 @@ from app.api.v1.llm import router as llm_router
 from app.api.v1.me import router as me_router
 from app.api.v1.models import ApiError, LLMStatus
 from app.api.v1.notifications import router as notifications_router
+from app.api.v1.ops import router as ops_router
 from app.api.v1.routes import router
 from app.api.v1.zalo import router as zalo_router
+from app.core.metrics import PROCESS, MetricsRegistry
 from app.integrations.zalo.handler import ZaloWebhookHandler
 from app.services.app_service import ApplicationService
 from app.services.email.config import EmailConfig
@@ -78,6 +82,8 @@ def create_app(
     recovery_sender: Callable[[str, str], None] | None = None,
     identity: IdentityStore | None = None,
     webhook_secret: str = "",
+    metrics: MetricsRegistry | None = None,
+    metrics_enabled: bool | None = None,
 ) -> FastAPI:
     """Create a bound app, or an offline schema-only app with unavailable data routes."""
     config = config or WebConfig()
@@ -145,6 +151,15 @@ def create_app(
         )
     elif identity and identity.path.exists():
         identity.check_mode(False)
+    app.state.metrics = metrics or PROCESS
+    app.state.metrics_enabled = (
+        metrics_enabled
+        if metrics_enabled is not None
+        else os.getenv("METRICS_ENABLED", "true").lower() in ("true", "1", "yes")
+    )
+    app.include_router(
+        ops_router, responses={code: {"model": ApiError} for code in (401, 403, 404, 503)}
+    )
     app.state.web_config = config
     app.state.accounts = accounts
     app.include_router(
@@ -220,5 +235,6 @@ def create_app(
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
     app.add_middleware(CallbackPrivacy)
+    app.add_middleware(Monitoring, registry=app.state.metrics)
     app.add_middleware(LocalLiveness)
     return app

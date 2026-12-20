@@ -12,9 +12,11 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from app.core.logger import get_logger
+from app.core.metrics import active
 
 logger = get_logger(__name__)
 
@@ -44,7 +46,28 @@ class RunMetrics:
         """Attach outcome fields to the run."""
         self.metrics.update(values)
 
+    _finish_lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
+
     def finish(self) -> None:
+        with self._finish_lock:
+            if self.finished_at is not None:
+                return
+            self._finish()
+            status = self.metrics.get("status")
+            if not status:
+                status = {
+                    "not_ready": "failed",
+                    "unavailable": "failed",
+                    "incomplete": "partial",
+                    "complete": "success",
+                    "empty": "success",
+                }.get(self.metrics.get("digest_status", ""), "unknown")
+            active.get().increment("pipeline_runs_total", dict(kind=self.kind, status=status))
+            active.get().observe(
+                "pipeline_duration_seconds", self.duration_seconds, dict(kind=self.kind)
+            )
+
+    def _finish(self) -> None:
         """Stamp the end time and duration."""
         self.finished_at = datetime.now(timezone.utc).isoformat()
         self.duration_seconds = round(time.perf_counter() - self.started_perf, 3)
