@@ -144,8 +144,10 @@ def disk(report, free, needed, warning):
 def inspect(spec, online):
     from app.api.config import WebConfig
     from app.config.settings import Settings
+    from app.version import VERSION
 
     report = Report("storage")
+    report.check("runtime_version", lambda: VERSION == spec["version"])
     settings = Settings(_env_file=None)
     WebConfig(_env_file=None)
     root = Path("/var/lib/ai-radar")

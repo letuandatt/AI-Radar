@@ -112,6 +112,7 @@ def collect(cid, spec, online):
     )
     checks = json.loads(proc.stdout)
     required = {
+        "runtime_version",
         "database",
         "identity",
         "sqlite_integrity",
@@ -123,7 +124,26 @@ def collect(cid, spec, online):
         "scheduler_state",
         "qdrant",
     }
-    require(required <= {c["id"] for c in checks}, "missing")
+    names = {c["id"] for c in checks}
+    require(
+        required <= names <= required | {"disk_reserve"} and len(names) == len(checks), "missing"
+    )
+    for check in checks:
+        require(
+            set(check) == {"id", "status", "critical", "detail", "duration_ms"}
+            and check["detail"] in {"ok", "check_failed", "schedule_off", "offline", "low_space"}
+            and type(check["critical"]) is bool
+            and type(check["duration_ms"]) is int,
+            "unexpected report",
+        )
+        allowed = {"pass", "fail"}
+        if check["id"] in {"scheduler_state", "bm25", "disk_reserve"}:
+            allowed.add("warning")
+        if check["id"] == "scheduler_state":
+            allowed.add("disabled")
+        if check["id"] == "qdrant" and not online:
+            allowed.add("skipped")
+        require(check["status"] in allowed, "unexpected status")
     return checks
 
 

@@ -195,3 +195,11 @@ def test_unapproved_url_rejected(monkeypatch, tmp_path):
     with pytest.raises(ValueError):
         recovery.recover_vectors(c, dict(collection="knowledge_objects", qdrant="1.19.1"), {}, file)
     c.put.assert_not_called()
+
+
+def test_incomplete_maintenance_never_stops_service(monkeypatch):
+    monkeypatch.setenv("RADAR_ISOLATED", "yes")
+    monkeypatch.delenv("RADAR_WRITERS_STOPPED", raising=False)
+    monkeypatch.setattr(recovery, "compose_env", lambda: pytest.fail("premature compose"))
+    with pytest.raises(ValueError):
+        recovery.quiesce(True)

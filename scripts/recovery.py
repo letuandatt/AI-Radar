@@ -192,15 +192,6 @@ def recover_vectors(client, data, plan, snapshot):
 
 def quiesce(stop):
     require(os.getenv("RADAR_ISOLATED") == "yes", "isolation")
-    if stop:
-        env = compose_env()
-        output(*COMPOSE, "stop", "proxy", "app", env=env, timeout=120)
-        require(
-            not output(
-                *COMPOSE, "ps", "--status", "running", "-q", "app", "proxy", env=env, timeout=15
-            ),
-            "running",
-        )
     require(
         os.getenv("RADAR_WRITERS_STOPPED") == "yes"
         and os.getenv("ACQUISITION_SCHEDULE_ENABLED", "false") == "false"
@@ -219,12 +210,30 @@ def quiesce(stop):
         ),
         "unsafe recovery",
     )
+    if stop:
+        env = compose_env()
+        output(*COMPOSE, "stop", "proxy", "app", env=env, timeout=120)
+        require(
+            not output(
+                *COMPOSE, "ps", "--status", "running", "-q", "app", "proxy", env=env, timeout=15
+            ),
+            "running",
+        )
 
 
 def execute(path, target, stop):
-    import fcntl
+    from contextlib import nullcontext
+
+    from scripts.deploy import maintenance
 
     archive, plan, data = precheck(path, target)
+    with maintenance() if stop else nullcontext():
+        return restore_locked(target, stop, archive, plan, data)
+
+
+def restore_locked(target, stop, archive, plan, data):
+    import fcntl
+
     # Serialize restores on this private destination. Backup rotation uses the
     # host deployment lock, and cannot touch this independent decrypted copy.
     fd = os.open(target.parent, os.O_DIRECTORY | os.O_RDONLY)

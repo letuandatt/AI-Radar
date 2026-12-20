@@ -169,3 +169,20 @@ def test_qdrant_matrix(code):
         assert r.finish() == int(code != 200)
         if code == 200:
             assert not vectors(c, "items", 768, 2, ["a", "c"])
+
+
+@pytest.mark.parametrize("bad", [{"detail": "private_marker"}, {"status": "skipped"}])
+def test_malformed_container_report_rejected(monkeypatch, bad):
+    names = (
+        "runtime_version database identity sqlite_integrity sqlite_schema publication "
+        "storage_paths disk_space bm25 scheduler_state qdrant"
+    ).split()
+    checks = [
+        dict(id=name, status="pass", critical=True, detail="ok", duration_ms=1) for name in names
+    ]
+    checks[-1].update(bad)
+    monkeypatch.setattr(
+        check.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=json.dumps(checks))
+    )
+    with pytest.raises(ValueError):
+        check.collect("app", {}, True)
