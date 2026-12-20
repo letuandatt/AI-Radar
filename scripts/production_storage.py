@@ -65,6 +65,7 @@ def publication(db, samples, sources):
 
 def database(report, path, samples, sources, online=False):
     require(path.is_file() and not path.is_symlink(), "missing database")
+    require(not Path(str(path) + "-journal").exists(), "journal")
     wal = Path(str(path) + "-wal")
     live = wal.exists() and wal.stat().st_size > 0
     # An immutable connection must never silently miss uncheckpointed transactions.

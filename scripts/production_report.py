@@ -84,6 +84,13 @@ def load_plan(path, origin=None):
         and spec["points"] >= 2,
         "samples",
     )
+    require(
+        type(spec["reserve_bytes"]) is int
+        and spec["reserve_bytes"] > 0
+        and type(spec.get("warn_bytes", 1)) is int
+        and spec.get("warn_bytes", 1) > 0,
+        "reserve",
+    )
     env = private_env(path.parent.parent / ".env.production")
     if origin is not None:
         require(origin == env["WEB_PUBLIC_ORIGIN"], "origin")
