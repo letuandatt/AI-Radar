@@ -220,3 +220,10 @@ through a private process environment. Set RADAR_TEST_QUERY to a term present
 in the approved corpus and add --synthetic. These tests create sessions and
 consume search counters. Add --chat only with explicit permission for one
 charged streaming question. --metrics requires an explicit staging origin and disposable Admin credentials.
+
+## Release acceptance
+
+Use the [production checklist](Operations/ProductionChecklist.md),
+[verification runbook](Operations/Runbook.md) and
+[isolated restore procedure](Operations/BackupRestore.md) before completing
+the [release evidence](Operations/ReleaseChecklist.md).

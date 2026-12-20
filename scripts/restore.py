@@ -1,11 +1,12 @@
-"""Read-only streaming verification of a decrypted backup. Never extract or restore."""
+"""Verify by default. Explicit recovery only publishes a separate isolated tree."""
 
-import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import tarfile
+from pathlib import Path
 
 from scripts.validate_deployment import release_images, require
 
@@ -65,17 +66,58 @@ def verify(stream):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dry-run", required=True, action="store_true")
-    parser.add_argument("archive", type=argparse.FileType("rb"))
+    from scripts.production_report import Parser
+    from scripts.recovery import execute, precheck
+
+    parser = Parser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--yes", action="store_true")
+    parser.add_argument("--stop-app", action="store_true")
+    parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--target", type=Path)
+    parser.add_argument("archive", nargs="?", type=Path)
     args = parser.parse_args()
+    if args.archive:
+        if args.yes or args.stop_app or args.manifest or args.target:
+            parser.error("verify only")
+    elif not args.manifest or not args.target or (args.stop_app and not args.yes):
+        parser.error("incomplete recovery request")
     try:
-        info = verify(args.archive)
-        print(json.dumps({"ok": True, "sha": info["release"]["sha"], "counts": info["counts"]}))
+        if args.archive:
+            if str(args.archive) == "-":
+                info = verify(sys.stdin.buffer)
+            else:
+                with args.archive.open("rb") as src:
+                    info = verify(src)
+        elif args.yes:
+            previous = os.umask(0o077)
+            try:
+                info = execute(args.manifest, args.target, args.stop_app)
+            finally:
+                os.umask(previous)
+        else:
+            _, _, info = precheck(args.manifest, args.target)
+        counts = {
+            k: v
+            for k, v in info["counts"].items()
+            if k in ("knowledge_objects", "accounts", "user_feedback", "account_feedback")
+            and type(v) is int
+        }
+        print(
+            json.dumps(
+                dict(
+                    ok=True,
+                    mode="isolated" if args.yes else "dry-run",
+                    sha=info["release"]["sha"],
+                    counts=counts,
+                )
+            )
+        )
+        return 0
     except Exception:
-        print('{"ok":false,"reason":"invalid backup"}')
+        print('{"ok":false,"reason":"recovery blocked, keep target isolated"}')
         return 1
-    return 0
 
 
 if __name__ == "__main__":

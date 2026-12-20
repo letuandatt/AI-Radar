@@ -154,3 +154,7 @@ role revocation and one-time links with the isolated account fixture. Verify
 one scheduled batch with no visitors and a restart before enabling acquisition.
 Keep real mail disabled until a dedicated mailbox proves TLS, callback,
 tracking disabled, consent and suppression. Record exclusions explicitly.
+
+For lost data follow [isolated recovery](BackupRestore.md). See the
+[incident matrix](IncidentMatrix.md) for service-specific checks and the
+[release checklist](ReleaseChecklist.md) before any traffic change.

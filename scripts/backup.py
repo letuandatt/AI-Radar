@@ -187,6 +187,57 @@ def publish(archive, remote, recipient):
     return dest
 
 
+def receipt(archive, dest, inventory):
+    """Record the independently protected approval before rotating off-host copies."""
+    with archive.open("rb") as src:
+        data = verify(src)
+    target = inventory / (dest.name + ".json")
+    with target.open("x") as out:
+        json.dump(
+            dict(
+                name=dest.name,
+                sha256=checksum(dest),
+                archive_sha256=checksum(archive),
+                created=data["created"],
+                release_sha=data["release"]["sha"],
+            ),
+            out,
+        )
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def verified(file, inventory):
+    if not re.fullmatch(r"radar-\d{8}T\d{12}Z\.gpg", file.name):
+        return False
+    try:
+        datetime.strptime(file.name, "radar-%Y%m%dT%H%M%S%fZ.gpg")
+        proof = inventory / (file.name + ".json")
+        sums = file.with_suffix(".sha256")
+        if any(f.is_symlink() or not f.is_file() for f in (file, proof, sums)):
+            return False
+        data = json.loads(proof.read_text())
+        digest = checksum(file)
+        return (
+            file.stat().st_size > 0
+            and data["name"] == file.name
+            and data["sha256"] == digest
+            and sums.read_text() == digest + "  " + file.name + "\n"
+        )
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
+
+
+def rotate(remote, inventory, dest):
+    good = {f for f in remote.glob("radar-*.gpg") if verified(f, inventory)}
+    require(dest in good, "off-host verification")
+    for f in sorted(good - retain(good) - {dest}):
+        require(verified(dest, inventory) and verified(f, inventory), "changed during rotation")
+        f.unlink()
+        f.with_suffix(".sha256").unlink()
+        (inventory / (f.name + ".json")).unlink()
+
+
 def host():
     from scripts.deploy import RUN, STATE
 
@@ -212,20 +263,11 @@ def host():
                 check=True,
             )
         dest = publish(archive, remote, (STATE / "recipient").read_text().strip())
-        # Only rotate archives with intact checksums, never the last validated recovery point.
-        good = {
-            f
-            for f in remote.glob("radar-*.gpg")
-            if f.is_file()
-            and not f.is_symlink()
-            and f.with_suffix(".sha256").is_file()
-            and f.with_suffix(".sha256").read_text() == checksum(f) + "  " + f.name + "\n"
-        }
-        require(dest in good, "off-host verification")
-        for f in good - retain(good) - {dest}:
-            if re.fullmatch(r"radar-\d{8}T\d{12}Z\.gpg", f.name):
-                f.unlink()
-                f.with_suffix(".sha256").unlink()
+        inventory = STATE / "verified"
+        inventory.mkdir(exist_ok=True, mode=0o700)
+        require(not inventory.is_symlink() and not inventory.stat().st_mode & 0o077, "inventory")
+        receipt(archive, dest, inventory)
+        rotate(remote, inventory, dest)
 
 
 if __name__ == "__main__":

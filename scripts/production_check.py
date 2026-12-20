@@ -37,7 +37,11 @@ def backup(spec):
         in ("nfs", "nfs4", "cifs", "fuse.sshfs"),
         "offhost",
     )
-    return recent(folder, spec, datetime.now(UTC))
+    from scripts.backup import verified
+
+    return recent(folder, spec, datetime.now(UTC)) and verified(
+        folder / spec["backup"]["name"], STATE / "verified"
+    )
 
 
 def inspect_images(release, env, project):
