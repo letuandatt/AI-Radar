@@ -48,7 +48,7 @@ def check_browser(origin, password):
         page.locator("input[name=email]").fill("owner@example.org")
         page.locator("input[name=password]").fill(password)
         page.locator("form").get_by_role("button", name="Sign in", exact=True).click()
-        page.get_by_text("Administrator", exact=True).wait_for()
+        page.get_by_role("paragraph").filter(has_text="Administrator").wait_for()
         with page.expect_response(lambda r: "/api/v1/admin/accounts" in r.url) as received:
             page.goto(origin + "/admin/accounts")
         assert received.value.ok
@@ -99,6 +99,12 @@ def test_container_stack(tmp_path):
     services = config["services"]
     for service in ("app", "proxy"):
         services[service].pop("build")
+    # Rehearse the native bind-mount transition entirely under this temp project.
+    services["source"] = {
+        "image": services["qdrant"]["image"],
+        "networks": ["storage"],
+        "volumes": ["./qdrant_storage:/qdrant/storage"],
+    }
     app = services["app"]
     app.pop("env_file")
     app["environment"].update(
@@ -134,6 +140,19 @@ def test_container_stack(tmp_path):
         )
 
     try:
+        compose("up", "-d", "source", "qdrant")
+        compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "--entrypoint",
+            "python",
+            "app",
+            "-",
+            data=(ROOT / "tests/deployment/transfer_vectors.py").read_text(),
+        )
+        compose("stop", "source")
         compose(
             "run",
             "--rm",
@@ -150,19 +169,47 @@ def test_container_stack(tmp_path):
         for mode in ("update", "digest"):
             result = compose("run", "--rm", "--no-deps", "-T", "app", mode, "--dry-run")
             assert "DRY RUN" in result.stdout
-        compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "160")
+        started = time.monotonic()
+        compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "120", "proxy")
         with httpx.Client(base_url=origin, timeout=5, trust_env=False) as client:
             wait_public(client)
             check_boundaries(client)
+            elapsed = time.monotonic() - started
+            container_ids = compose("ps", "-q", "app", "proxy", "qdrant").stdout.split()
+            assert len(container_ids) == 3
+            samples = docker(
+                "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}", *container_ids
+            ).stdout.splitlines()
+            print(
+                "RADAR_SAMPLE "
+                + json.dumps({"startup_seconds": round(elapsed, 2), "idle_memory": samples})
+            )
             check_browser(origin, password)
             cid = compose("ps", "-q", "app").stdout.strip()
             compose("stop", "app")
             assert docker("inspect", "--format", "{{.State.ExitCode}}", cid).stdout.strip() == "0"
-            compose("up", "-d", "--no-build", "--wait", "--force-recreate")
+            compose(
+                "up",
+                "-d",
+                "--no-build",
+                "--wait",
+                "--wait-timeout",
+                "120",
+                "--force-recreate",
+                "qdrant",
+                "app",
+                "proxy",
+            )
             wait_public(client)
             check_boundaries(client)
             assert "probe-value" not in compose("logs").stdout
-    except Exception:
+    except Exception as exc:
+        if isinstance(exc, subprocess.CalledProcessError):
+            print(
+                exc.stderr[-2000:]
+                .replace(password, "***")
+                .replace(app["environment"]["WEB_CSRF_SECRET"], "***")
+            )
         # The fixture contains only generated test data. Never echo cookies or environment.
         print(compose("ps", "-a", check=False).stdout)
         logs = compose("logs", "--tail", "40", check=False).stdout

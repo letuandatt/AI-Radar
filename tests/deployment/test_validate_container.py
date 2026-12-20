@@ -35,6 +35,8 @@ def test_selected_image(monkeypatch, capsys, error):
                     }
                 ]
             )
+        if "pytest" in cmd:
+            return 'RADAR_SAMPLE {"startup_seconds":1}\nRADAR_UPGRADE_OK'
         return ""
 
     monkeypatch.setattr(cli, "run", fake)

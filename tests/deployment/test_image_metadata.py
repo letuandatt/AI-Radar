@@ -89,6 +89,7 @@ def test_reuse_volume_with_new_code():
             check=False,
         )
         assert denied.returncode and "PermissionError" in denied.stderr
+        print("RADAR_UPGRADE_OK")
     finally:
         docker("volume", "rm", volume, check=False)
         docker("image", "rm", old, check=False)

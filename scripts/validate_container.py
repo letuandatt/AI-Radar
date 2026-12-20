@@ -97,11 +97,12 @@ def validate(args):
         checks.append({"name": step, "status": "pass"})
         step = "container_smoke"
         env = {**os.environ, "RADAR_TEST_IMAGE": args.image, "RADAR_TEST_PROXY": args.proxy_image}
-        run(
+        results = run(
             sys.executable,
             "-m",
             "pytest",
             "-q",
+            "-s",
             "tests/deployment/test_image_metadata.py",
             "tests/deployment/test_container_smoke.py",
             "-m",
@@ -109,6 +110,11 @@ def validate(args):
             env=env,
             timeout=800,
         )
+        for line in results.splitlines():
+            if "RADAR_SAMPLE " in line:
+                report["sample"] = json.loads(line.partition("RADAR_SAMPLE ")[2])
+        if not report.get("sample") or "RADAR_UPGRADE_OK" not in results:
+            raise ValueError("Missing either the upgrade or the stack smoke evidence")
         checks.append({"name": step, "status": "pass"})
         report["ok"] = True
     except (
