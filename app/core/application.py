@@ -504,6 +504,7 @@ def run_scheduled_cycle(scheduler: Scheduler, now: datetime) -> list[str]:
         executed.append(job.job_id)
         try:
             job.func()
+            scheduler.mark_success(job.job_id, datetime.now())
             metrics.get().set_gauge(
                 "scheduler_last_success_timestamp", now.timestamp(), dict(job=job.job_id)
             )

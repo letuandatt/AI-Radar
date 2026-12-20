@@ -6,6 +6,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from app.services.ops.health import ReadinessReport
+
 router = APIRouter(prefix="/api/v1")
 
 
@@ -23,3 +25,16 @@ def metrics(request: Request):
     if not state.accounts or not state.metrics_enabled:
         raise HTTPException(404, "Not found", headers={"Cache-Control": "no-store"})
     return state.metrics.snapshot()
+
+
+@router.get("/admin/readiness", operation_id="getAdminReadiness", response_model=ReadinessReport)
+async def readiness(request: Request) -> ReadinessReport:
+    state = request.app.state
+    if not state.accounts:
+        raise HTTPException(404, "Not found")
+    if not state.health:
+        return ReadinessReport(
+            status="unavailable", generated_at=None, age_seconds=None, fresh=False, checks=()
+        )
+    report: ReadinessReport = state.health.report()
+    return report

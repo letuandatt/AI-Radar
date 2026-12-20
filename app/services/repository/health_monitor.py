@@ -235,6 +235,10 @@ class RepositoryHealthMonitor:
                 message=f"Qdrant error: {e}",
             )
 
+    def keyword_available(self) -> bool:
+        """Check the existing index independently of the vector client's retry policy."""
+        return self._check_bm25().healthy
+
     def _check_bm25(self) -> HealthCheckResult:
         """Check BM25 index health."""
         try:

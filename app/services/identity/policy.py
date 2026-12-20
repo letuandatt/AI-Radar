@@ -18,6 +18,7 @@ GRANTS = {"guest": PUBLIC, "user": MEMBER, "admin": ADMIN}
 
 # Keys must be actual FastAPI route templates, including method.
 POLICY = {
+    ("GET", "/admin/readiness"): "monitoring.read",
     ("GET", "/metrics"): "monitoring.read",
     ("GET", "/admin/accounts"): "accounts.manage",
     ("PUT", "/admin/accounts/{account_id}/role"): "accounts.manage",

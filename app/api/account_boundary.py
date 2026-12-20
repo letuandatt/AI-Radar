@@ -83,6 +83,10 @@ class AccountBoundary:
             return denied(403)
         if (origin and origin != self.origin) or str(request.base_url).rstrip("/") != self.origin:
             return denied(403)
+        if request.method == "GET" and path in {"/api/v1/health", "/api/v1/ready"}:
+            request.state.principal = Principal(None, "guest", None)
+            request.state.viewer = None
+            return None
         raw = request.cookies.get(self.cookie, "")
         try:
             viewer = await run_in_threadpool(self.sessions.current, raw)

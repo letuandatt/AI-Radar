@@ -47,7 +47,9 @@ import type {
   PasswordChange,
   Preference,
   Profile,
+  PublicReadiness,
   Quota,
+  ReadinessReport,
   RegisterAccount202,
   Rename,
   RepositoryStatistics,
@@ -81,6 +83,8 @@ export const getGetAdminActivityResponseMock = (): ActivityBucket[] => (Array.fr
 export const getGetAdminIntegrationsResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
 
 export const getSetChannelPauseResponseMock = (overrideResponse: Partial<Extract<IntegrationState, object>> = {}): IntegrationState => ({can_edit: faker.datatype.boolean(), daily_budget_usd: faker.number.float({fractionDigits: 2}), daily_request_limit: faker.helpers.arrayElement([faker.number.int(),null,]), daily_token_limit: faker.helpers.arrayElement([faker.number.int(),null,]), email_callbacks: faker.datatype.boolean(), email_configured: faker.datatype.boolean(), enabled_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), external_api: faker.datatype.boolean(), history_available: faker.datatype.boolean(), manual_add: faker.datatype.boolean(), mcp_enabled: faker.datatype.boolean(), paused_channels: faker.helpers.arrayElements(['log','email','zalo'] as const), zalo_configured: faker.datatype.boolean(), zalo_webhook: faker.datatype.boolean(), ...overrideResponse})
+
+export const getGetAdminReadinessResponseMock = (overrideResponse: Partial<Extract<ReadinessReport, object>> = {}): ReadinessReport => ({age_seconds: faker.helpers.arrayElement([faker.number.float({fractionDigits: 2}),null,]), checks: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({critical: faker.datatype.boolean(), healthy: faker.datatype.boolean(), latency_ms: faker.number.float({fractionDigits: 2}), name: faker.helpers.arrayElement(['sqlite','identity','qdrant','storage','bm25','scheduler','llm','embedding','mail','zalo','integrations'] as const), reason: faker.helpers.arrayElement(['ok','failed','timeout','disabled','overdue'] as const)})), fresh: faker.datatype.boolean(), generated_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), status: faker.helpers.arrayElement(['ready','degraded','unavailable'] as const), version: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getListSecurityEventsResponseMock = (overrideResponse: Partial<Extract<History, object>> = {}): History => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({action: faker.string.alpha({length: {min: 10, max: 20}}), actor_id: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), new_value: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), occurred_at: faker.date.past().toISOString().slice(0, 19) + 'Z', old_value: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), outcome: faker.string.alpha({length: {min: 10, max: 20}}), request_id: faker.string.alpha({length: {min: 10, max: 20}}), target_id: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,])})), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), ...overrideResponse})
 
@@ -116,7 +120,7 @@ export const getGetLatestDigestResponseMock = (overrideResponse: Partial<Extract
 
 export const getGetFeedbackPreferencesResponseMock = (overrideResponse: Partial<Extract<UserPreferences, object>> = {}): UserPreferences => ({rated_items: faker.number.int({min: 0}), topics: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({not_useful: faker.number.int({min: 0}), topic: faker.string.alpha({length: {min: 10, max: 20}}), useful: faker.number.int({min: 0})})), ...overrideResponse})
 
-export const getGetHealthResponseMock = (overrideResponse: Partial<Extract<Status, object>> = {}): Status => ({status: faker.helpers.arrayElement(['ok','ready'] as const), ...overrideResponse})
+export const getGetHealthResponseMock = (overrideResponse: Partial<Extract<Status, object>> = {}): Status => ({status: "ok", ...overrideResponse})
 
 export const getListKnowledgeResponseMock = (overrideResponse: Partial<Extract<BrowsePage, object>> = {}): BrowsePage => ({items: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({content_hash: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), id: faker.string.alpha({length: {min: 10, max: 20}}), published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), relevance_score: faker.number.float({min: 0, max: 1, fractionDigits: 2}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), topics: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined])})), undefined]), page_info: {has_next: faker.datatype.boolean(), has_prev: faker.datatype.boolean(), next_cursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), total: faker.helpers.arrayElement([faker.number.int(),null,])}, total: faker.number.int(), ...overrideResponse})
 
@@ -170,7 +174,7 @@ export const getListNotificationsResponseMock = (): NotificationDeliveryView[] =
 
 export const getGetNotificationResponseMock = (overrideResponse: Partial<Extract<NotificationDeliveryView, object>> = {}): NotificationDeliveryView => ({attempts: faker.number.int(), channel: faker.helpers.arrayElement(['log','email','zalo'] as const), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', delivery_id: faker.string.alpha({length: {min: 10, max: 20}}), digest_date: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), error_code: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), kind: faker.helpers.arrayElement(['digest','alert','system'] as const), notification_id: faker.string.alpha({length: {min: 10, max: 20}}), recipient: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.helpers.arrayElement(['sending','accepted','failed','unknown','skipped','not_configured'] as const), updated_at: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
 
-export const getGetReadinessResponseMock = (overrideResponse: Partial<Extract<Status, object>> = {}): Status => ({status: faker.helpers.arrayElement(['ok','ready'] as const), ...overrideResponse})
+export const getGetReadinessResponseMock = (overrideResponse: Partial<Extract<PublicReadiness, object>> = {}): PublicReadiness => ({status: faker.helpers.arrayElement(['ready','degraded','unavailable'] as const), ...overrideResponse})
 
 export const getSearchKnowledgeResponseMock = (overrideResponse: Partial<Extract<RetrievalResponse, object>> = {}): RetrievalResponse => ({filters_applied: faker.helpers.arrayElement([null,]), method: faker.string.alpha({length: {min: 10, max: 20}}), query: faker.string.alpha({length: {min: 10, max: 20}}), results: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({content_snippet: faker.string.alpha({length: {min: 10, max: 20}}), entities: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), knowledge_id: faker.string.alpha({length: {min: 10, max: 20}}), published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), relevance_score: faker.number.float({fractionDigits: 2}), retrieval_method: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), source_type: faker.string.alpha({length: {min: 10, max: 20}}), source_url: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}),null,]), title: faker.string.alpha({length: {min: 10, max: 20}}), topics: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined])})), undefined]), retrieval_time_ms: faker.number.float({fractionDigits: 2}), total_matches: faker.number.int(), ...overrideResponse})
 
@@ -264,6 +268,18 @@ export const getSetChannelPauseMockHandler = (overrideResponse?: IntegrationStat
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetChannelPauseResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetAdminReadinessMockHandler = (overrideResponse?: ReadinessReport | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ReadinessReport> | ReadinessReport), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/admin/readiness', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetAdminReadinessResponseMock(),
       { status: 200
       })
   }, options)
@@ -681,7 +697,7 @@ export const getGetNotificationMockHandler = (overrideResponse?: NotificationDel
   }, options)
 }
 
-export const getGetReadinessMockHandler = (overrideResponse?: Status | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Status> | Status), options?: RequestHandlerOptions) => {
+export const getGetReadinessMockHandler = (overrideResponse?: PublicReadiness | ((info: Parameters<HttpResponseResolver>[0]) => Promise<PublicReadiness> | PublicReadiness), options?: RequestHandlerOptions) => {
   return http.get('*/api/v1/ready', async (info: Parameters<HttpResponseResolver>[0]) => {
 
 
@@ -748,6 +764,7 @@ export const getAIRadarMock = () => [
   getGetAdminActivityMockHandler(),
   getGetAdminIntegrationsMockHandler(),
   getSetChannelPauseMockHandler(),
+  getGetAdminReadinessMockHandler(),
   getListSecurityEventsMockHandler(),
   getForgotPasswordMockHandler(),
   getLoginAccountMockHandler(),

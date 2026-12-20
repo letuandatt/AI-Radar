@@ -1,5 +1,6 @@
 """Dependency-injected API factory. Importing/exporting schema opens no database."""
 
+import asyncio
 import logging
 import os
 import sqlite3
@@ -44,6 +45,7 @@ from app.services.identity.registration import Registration
 from app.services.identity.sessions import Sessions
 from app.services.knowledge.manual_add_service import ManualAddService
 from app.services.llm_gateway import LLMGateway
+from app.services.ops.health import HealthService
 from app.services.qa import ChatService, QAError, QAService
 from app.services.repository.browse_service import BrowseService
 from app.services.repository.query_models import InvalidQueryError, RepositoryError
@@ -70,6 +72,7 @@ class WebServices:
     notifications: NotificationStatusStore | None = None
     zalo: ZaloWebhookHandler | None = None
     integrations: IntegrationConfig | None = None
+    health: HealthService | None = None
     llm_activity: Callable[[int], list[dict[str, Any]]] | None = None
 
 
@@ -95,9 +98,15 @@ def create_app(
         handler = getattr(app.state.services, "zalo", None)
         if handler is not None:
             handler.start()
+        monitor = app.state.health
         try:
+            if monitor:
+                monitor.start()
+                await asyncio.to_thread(monitor.initial.wait, 3)
             yield
         finally:
+            if monitor:
+                await asyncio.to_thread(monitor.stop)
             if app.state.mail_worker:
                 app.state.mail_worker.close()
             if handler is not None:
@@ -170,6 +179,7 @@ def create_app(
     app.include_router(accounts_router)
     app.state.identity = identity
     app.state.services = services
+    app.state.health = services.health if services else None
     app.state.admin_writes = bool(config.username)
     app.include_router(
         admin_router,

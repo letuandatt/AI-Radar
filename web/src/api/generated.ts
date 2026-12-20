@@ -237,6 +237,42 @@ export interface ChatResponse {
   grounded: boolean;
 }
 
+export type CheckName = typeof CheckName[keyof typeof CheckName];
+
+
+export const CheckName = {
+  sqlite: 'sqlite',
+  identity: 'identity',
+  qdrant: 'qdrant',
+  storage: 'storage',
+  bm25: 'bm25',
+  scheduler: 'scheduler',
+  llm: 'llm',
+  embedding: 'embedding',
+  mail: 'mail',
+  zalo: 'zalo',
+  integrations: 'integrations',
+} as const;
+
+export type CheckReason = typeof CheckReason[keyof typeof CheckReason];
+
+
+export const CheckReason = {
+  ok: 'ok',
+  failed: 'failed',
+  timeout: 'timeout',
+  disabled: 'disabled',
+  overdue: 'overdue',
+} as const;
+
+export interface Check {
+  critical: boolean;
+  healthy: boolean;
+  latency_ms: number;
+  name: CheckName;
+  reason: CheckReason;
+}
+
 /**
  * Source identity from SQLite; relevance_score is extraction relevance.
  */
@@ -815,10 +851,41 @@ export interface Profile {
   role: ProfileRole;
 }
 
+export type PublicReadinessStatus = typeof PublicReadinessStatus[keyof typeof PublicReadinessStatus];
+
+
+export const PublicReadinessStatus = {
+  ready: 'ready',
+  degraded: 'degraded',
+  unavailable: 'unavailable',
+} as const;
+
+export interface PublicReadiness {
+  status: PublicReadinessStatus;
+}
+
 export interface Quota {
   limit: number;
   reset_at: string;
   used: number;
+}
+
+export type ReadinessReportStatus = typeof ReadinessReportStatus[keyof typeof ReadinessReportStatus];
+
+
+export const ReadinessReportStatus = {
+  ready: 'ready',
+  degraded: 'degraded',
+  unavailable: 'unavailable',
+} as const;
+
+export interface ReadinessReport {
+  age_seconds: number | null;
+  checks: Check[];
+  fresh: boolean;
+  generated_at: string | null;
+  status: ReadinessReportStatus;
+  version?: string;
 }
 
 export interface Rename {
@@ -1013,20 +1080,13 @@ export interface SourceHealth {
   total_items: number;
 }
 
-export type StatusStatus = typeof StatusStatus[keyof typeof StatusStatus];
-
-
-export const StatusStatus = {
-  ok: 'ok',
-  ready: 'ready',
-} as const;
-
 /**
  * API status, not acquisition pipeline health.
  */
-export interface Status {
-  status: StatusStatus;
-}
+export const StatusValue = {
+  status: 'ok',
+} as const;
+export type Status = typeof StatusValue;
 
 export type StatusChangeStatus = typeof StatusChangeStatus[keyof typeof StatusChangeStatus];
 
@@ -1976,6 +2036,107 @@ export const useSetChannelPause = <TError = ApiError,
       > => {
       return useMutation(getSetChannelPauseMutationOptions(options), queryClient);
     }
+
+export const getGetAdminReadinessUrl = () => {
+
+
+
+
+  return `/api/v1/admin/readiness`
+}
+
+/**
+ * @summary Readiness
+ */
+export const getAdminReadiness = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ReadinessReport> => {
+
+  return apiFetch<ReadinessReport>(getGetAdminReadinessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminReadinessQueryKey = () => {
+    return [
+    `/api/v1/admin/readiness`
+    ] as const;
+    }
+
+
+export const getGetAdminReadinessQueryOptions = <TData = Awaited<ReturnType<typeof getAdminReadiness>>, TError = ApiError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReadiness>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminReadinessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminReadiness>>> = ({ signal }) => getAdminReadiness({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminReadiness>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminReadinessQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminReadiness>>>
+export type GetAdminReadinessQueryError = ApiError
+
+
+export function useGetAdminReadiness<TData = Awaited<ReturnType<typeof getAdminReadiness>>, TError = ApiError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReadiness>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminReadiness>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminReadiness>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminReadiness<TData = Awaited<ReturnType<typeof getAdminReadiness>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReadiness>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminReadiness>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminReadiness>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminReadiness<TData = Awaited<ReturnType<typeof getAdminReadiness>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReadiness>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Readiness
+ */
+
+export function useGetAdminReadiness<TData = Awaited<ReturnType<typeof getAdminReadiness>>, TError = ApiError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminReadiness>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminReadinessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListSecurityEventsUrl = (params?: ListSecurityEventsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -5407,12 +5568,12 @@ export const getGetReadinessUrl = () => {
 }
 
 /**
- * Probe repository reads without claiming pipeline health.
+ * Read the latest bounded snapshot without contacting a dependency.
  * @summary Ready
  */
-export const getReadiness = async ( options?: Parameters<typeof apiFetch>[1]): Promise<Status> => {
+export const getReadiness = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicReadiness> => {
 
-  return apiFetch<Status>(getGetReadinessUrl(),
+  return apiFetch<PublicReadiness>(getGetReadinessUrl(),
   {
     ...options,
     method: 'GET'
@@ -5432,7 +5593,7 @@ export const getGetReadinessQueryKey = () => {
     }
 
 
-export const getGetReadinessQueryOptions = <TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getGetReadinessQueryOptions = <TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError | PublicReadiness>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -5451,10 +5612,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetReadinessQueryResult = NonNullable<Awaited<ReturnType<typeof getReadiness>>>
-export type GetReadinessQueryError = ApiError
+export type GetReadinessQueryError = ApiError | PublicReadiness
 
 
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError | PublicReadiness>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getReadiness>>,
@@ -5464,7 +5625,7 @@ export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError | PublicReadiness>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getReadiness>>,
@@ -5474,7 +5635,7 @@ export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError | PublicReadiness>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
@@ -5482,7 +5643,7 @@ export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>
  * @summary Ready
  */
 
-export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError>(
+export function useGetReadiness<TData = Awaited<ReturnType<typeof getReadiness>>, TError = ApiError | PublicReadiness>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadiness>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {

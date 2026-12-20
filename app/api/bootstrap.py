@@ -15,6 +15,7 @@ from app.integrations.zalo.handler import ZaloWebhookHandler
 from app.integrations.zalo.zalo_client import ZaloOAClient
 from app.services.feedback.service import FeedbackService
 from app.services.llm_gateway import LLMGateway, LLMStatus
+from app.services.ops.health import build_health
 from app.services.qa import ChatService, QAService
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_service import BrowseService
@@ -109,6 +110,7 @@ def start_web(
         notifications=history,
         integrations=IntegrationConfig.from_settings(settings, config) if settings else None,
         llm_activity=access.get_llm_activity if initializer.sqlite_store is not None else None,
+        health=build_health(initializer, settings, config, retrieval, llm, zalo, subscribers),
         zalo=zalo,
     )
     return WebServer(
