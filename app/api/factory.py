@@ -53,6 +53,7 @@ from app.services.retrieval.retrieval_models import RetrievalError
 from app.services.retrieval.retrieval_service import RetrievalService
 from app.storage.knowledge.identity_store import IdentityStore
 from app.storage.knowledge.notification_store import NotificationStatusStore
+from app.version import VERSION
 
 
 @dataclass(frozen=True)
@@ -116,7 +117,7 @@ def create_app(
         lifespan=lifespan,
         dependencies=[Depends(authorize)],
         title="AI-Radar",
-        version="0.8.0",
+        version=VERSION,
         debug=False,
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/v1/docs" if config.docs_enabled else None,

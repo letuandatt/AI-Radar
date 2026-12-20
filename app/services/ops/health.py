@@ -22,6 +22,7 @@ from app.services.repository.health_monitor import RepositoryHealthMonitor
 from app.storage.knowledge.identity_schema import VERSION
 from app.storage.qdrant_tls import tls_options
 from app.storage.search.bm25_index import BM25Index
+from app.version import VERSION as APP_VERSION
 
 Status = Literal["ready", "degraded", "unavailable"]
 Component = Literal[
@@ -55,7 +56,7 @@ class Check(BaseModel):
 class ReadinessReport(BaseModel):
     model_config = ConfigDict(frozen=True)
     status: Status
-    version: str = "0.8.0"
+    version: str = APP_VERSION
     generated_at: datetime | None
     age_seconds: float | None
     fresh: bool

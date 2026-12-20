@@ -1,5 +1,6 @@
 """Native CI only. No production credentials, cloud, public DNS or paid model calls."""
 
+import hashlib
 import io
 import json
 import os
@@ -17,6 +18,7 @@ import httpx
 import pytest
 import yaml
 
+from app.version import VERSION
 from scripts.restore import verify
 from scripts.validate_deployment import private_env, release_images, validate_config
 from scripts.verify_deployment import API, login, public, runtime_image, synthetic
@@ -217,7 +219,7 @@ def test_rehearsal(tmp_path, monkeypatch):
         )
         if ok and proc.returncode:
             err = proc.stderr.decode(errors="replace")
-            for secret in (key, password, marker):
+            for secret in (key, password, marker, variables.get("NEW_PASSWORD", "unused")):
                 err = err.replace(secret, "***")
             pytest.fail("Compose " + args[0] + " failed: " + err[-1200:])
         return proc
@@ -248,6 +250,61 @@ def test_rehearsal(tmp_path, monkeypatch):
         for name, image in images.items()
     }
     (tmp_path / ".deploy/release.json").write_text(json.dumps(manifest))
+
+    samples = dict(
+        sha=manifest["sha"],
+        version=VERSION,
+        public_id=PUBLIC,
+        internal_id=INTERNAL,
+        points=2,
+        reserve_bytes=1048576,
+        query="container",
+        synthetic=True,
+        allow_one_chat=True,
+        private_digest="2026-12-01",
+    )
+    (tmp_path / ".deploy/verification.json").write_text(json.dumps(samples))
+
+    def candidate(module, *options):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "scripts." + module,
+                "--manifest",
+                ".deploy/release.json",
+                "--base-url",
+                ORIGIN,
+                "--strict",
+                "--json",
+                *options,
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            timeout=105,
+            env=dict(
+                os.environ,
+                PYTHONPATH=str(ROOT),
+                RADAR_STAGING_ORIGIN=ORIGIN,
+                RADAR_TEST_USER_EMAIL="alice@example.org",
+                RADAR_TEST_USER_B_EMAIL="bob@example.org",
+                RADAR_TEST_USER_B_PASSWORD=password,
+            ),
+        )
+        if proc.returncode and not proc.stdout:
+            pytest.fail("candidate command produced no report")
+        result = json.loads(proc.stdout)
+        assert not any(
+            s.encode() in proc.stdout + proc.stderr
+            for s in (password, key, marker, "example.org", "S34_SECRET")
+        )
+        print(
+            "S35",
+            module,
+            result["mode"],
+            [(c["id"], c["status"], c["duration_ms"]) for c in result["checks"]],
+        )
+        assert proc.returncode == 0 and result["ok"]
 
     def verifier(expected):
         result = subprocess.run(
@@ -316,6 +373,9 @@ def test_rehearsal(tmp_path, monkeypatch):
             identities(c, monkeypatch)
         verifier(0)
         exercise(dc, ORIGIN, ca)
+        candidate("production_check", "--online", "--first-install", "--rehearsal-project", project)
+        candidate("verify_production")
+        candidate("verify_production", "--synthetic", "--chat")
         with httpx.Client(
             base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
         ) as c:
@@ -380,11 +440,52 @@ def test_rehearsal(tmp_path, monkeypatch):
             dc("exec", "-T", "app", "python", "-m", "scripts.backup", "--schema").stdout == before
         )
         print("S33 rollback through verified HTTPS seconds", round(time.monotonic() - then, 2))
+        candidate("verify_production", "--synthetic")
         logs = dc("logs").stdout
         assert b'"event":"request_complete"' in logs
         assert b"S34_SECRET" not in logs
         for secret in (key, password, marker):
             if secret.encode() in logs:
                 pytest.fail("private marker in logs")
+        # Restore to a second Compose project, keeping the original volumes untouched.
+        restore_start = time.monotonic()
+        dc("stop", "app", "proxy")
+        source = project
+        project = "s33" + uuid4().hex[:10]
+        base[3] = project
+        try:
+            variables["RECOVERY_PLAN"] = json.dumps(
+                dict(
+                    archive="backup.tar",
+                    sha256=hashlib.sha256(backup.stdout).hexdigest(),
+                    created=result["created"],
+                    release_sha=manifest["sha"],
+                    sample_ids=[PUBLIC, INTERNAL],
+                )
+            )
+            variables["NEW_PASSWORD"] = secrets.token_urlsafe(28)
+            monkeypatch.setenv("RADAR_TEST_ADMIN_PASSWORD", variables["NEW_PASSWORD"])
+            envfile.write_text(envfile.read_text().replace(marker, secrets.token_hex(32)))
+            dc("up", "-d", "qdrant", "ollama")
+            dc(*run, "app", "/opt/radar/probe.py", "wait")
+            fixture = (ROOT / "tests/deployment/recovery_fixture.py").read_text()
+            dc(
+                *run,
+                "-e",
+                "RECOVERY_PLAN",
+                "-e",
+                "NEW_PASSWORD",
+                "app",
+                "-c",
+                fixture,
+                data=backup.stdout,
+            )
+            start()
+            verifier(0)
+            candidate("verify_production", "--synthetic")
+            print("S35 clean volume recovery seconds", round(time.monotonic() - restore_start, 2))
+        finally:
+            dc("down", "-v", "--remove-orphans", ok=False)
+            base[3] = source
     finally:
         dc("down", "-v", "--remove-orphans", ok=False)

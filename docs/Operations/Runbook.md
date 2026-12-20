@@ -124,3 +124,37 @@ encrypted backup digest, liveness, HTTPS, role results, timings, incidents,
 excluded checks and approver. Do not record credentials, tokens or cookies.
 At T279 run the Admin metrics check and readiness test while stopping Qdrant
 and after recovery (503 then 200). Verify log redaction before using real data.
+
+## Candidate verification
+
+Run from the protected checkout using the plan in ProductionChecklist.md.
+The default command reads the public bundle, health, readiness and one approved article.
+Add --after-deploy only immediately after switching images. Only liveness
+and readiness GETs can retry twice. Retain first and final status codes.
+Slow health (1 s), readiness (10 s), retrieval (2 s) and chat (30 s) raise warnings.
+
+```bash
+python -m scripts.verify_production --manifest .deploy/release.json --base-url "$HTTPS_ORIGIN" --json
+```
+
+On the isolated staging origin only, set RADAR_STAGING_ORIGIN and supply
+RADAR_TEST_USER_EMAIL, RADAR_TEST_USER_PASSWORD, the corresponding USER_B
+and ADMIN pairs via the private environment. Prepare a useful rating for
+User A, no rating for B and an unpublished digest date. Set synthetic true,
+private_digest (ISO date) and a bounded query matching the public sample in
+verification.json. Use --synthetic for the role checks. Keep embedding on the
+approved test service. Only with an explicit cost allowance set allow_one_chat
+true and add --chat for one quota-consuming JSON question. No retry on chat.
+Use --mcp only on a separate configured local read-only staging snapshot
+with a scoped source allowlist and local embeddings. Do not set production
+MCP_ENABLED. Never log response bodies or attach cookies to incident reports.
+
+Run again after rollback. Compare known IDs and counts. Check account lock,
+role revocation and one-time links with the isolated account fixture. Verify
+one scheduled batch with no visitors and a restart before enabling acquisition.
+Keep real mail disabled until a dedicated mailbox proves TLS, callback,
+tracking disabled, consent and suppression. Record exclusions explicitly.
+
+For lost data follow [isolated recovery](BackupRestore.md). See the
+[incident matrix](IncidentMatrix.md) for service-specific checks and the
+[release checklist](ReleaseChecklist.md) before any traffic change.
