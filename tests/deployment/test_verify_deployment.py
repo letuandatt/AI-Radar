@@ -78,3 +78,14 @@ def test_wrong_host_not_accepted():
     with httpx.Client(base_url="https://test", transport=httpx.MockTransport(send)) as c:
         with pytest.raises(ValueError, match="host"):
             public(c)
+
+
+def test_no_session_when_staging_manifest_missing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RADAR_STAGING_ORIGIN", "https://test")
+    monkeypatch.setattr(
+        "sys.argv", ["verify", "--base-url", "https://test", "--compose", "--synthetic"]
+    )
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2

@@ -241,7 +241,13 @@ if __name__ == "__main__":
         elif sys.argv[1:] == ["--schema"]:
             print(schema(Path(os.environ["SQLITE_PATH"])))
         elif sys.argv[1:] == ["--offline"]:
-            host()
+            from scripts.deploy import check_release, maintenance, precheck
+
+            require(os.environ.get("RADAR_ISOLATED") == "yes", "maintenance required")
+            with maintenance():
+                precheck()
+                check_release(Path.cwd(), "current")
+                host()
         else:
             raise SystemExit(2)
     except Exception:

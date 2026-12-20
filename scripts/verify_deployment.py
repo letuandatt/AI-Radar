@@ -232,17 +232,18 @@ def main():
         parser.error("use an HTTPS origin")
     if args.metrics:
         parser.error("metrics verification requires T279")
-    if (
-        args.chat
-        and not args.synthetic
-        or args.synthetic
-        and (
-            os.getenv("RADAR_STAGING_ORIGIN") != origin
-            or args.compose
-            and json.loads((PRIVATE / "release.json").read_text())["version"] != "staging"
-        )
-    ):
-        parser.error("synthetic checks require an explicit staging target")
+    if args.chat and not args.synthetic:
+        parser.error("chat requires synthetic staging")
+    if args.synthetic:
+        allowed = os.getenv("RADAR_STAGING_ORIGIN") == origin
+        if args.compose:
+            try:
+                release = json.loads((PRIVATE / "release.json").read_text())
+                allowed = allowed and release["version"] == "staging"
+            except (OSError, ValueError, TypeError, KeyError):
+                allowed = False
+        if not allowed:
+            parser.error("synthetic checks require an explicit staging target")
     start = time.monotonic()
     report = dict(
         mode="synthetic" if args.synthetic else "read-only", checks={}, sha=None, images={}

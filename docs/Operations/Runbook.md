@@ -84,7 +84,7 @@ accounts() {
 Leave ingress fenced on failure. Record UTC time, current and pending SHA,
 image pair, schema, operator and reason privately. Do not delete volumes or
 restart writers. For manual backups stop app and proxy, leave Qdrant running
-and run `deploy/backup.sh` under the host lock. Record the printed digest
+and run `deploy/backup.sh` which takes the same lock as deploy. Record the printed digest
 in an independent protected log. Verify the copy on a separate recovery host.
 
 ```bash
@@ -100,7 +100,7 @@ snapshots under maintenance. BM25 is derived from SQLite and rebuilt without
 a stale index. No database restore command is enabled before T286.
 
 With matching schema and unchanged embedding configuration, use
-`deploy/rollback.sh --dry-run` then `deploy/rollback.sh` from a trusted checkout.
+`deploy/rollback.sh --dry-run` then `deploy/rollback.sh` from a trusted checkout. Keep the approved checkout, Compose files, release manifest and private environment unchanged for rollback.
 Verify the old SHA, both images, HTTPS and private sample again. Record elapsed
 downtime. If schema differs, backups fail or no approved predecessor exists,
 remain isolated and escalate for approved recovery. Native 0.8.0 may only
