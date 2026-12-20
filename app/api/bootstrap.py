@@ -93,6 +93,7 @@ def start_web(
         except (OSError, sqlite3.Error):
             logging.getLogger(__name__).warning("Notification storage unavailable")
 
+    integrations = IntegrationConfig.from_settings(settings, config) if settings else None
     bound = WebServices(
         app_service,
         BrowseService(
@@ -108,9 +109,11 @@ def start_web(
         llm_status=llm_status,
         llm_usage=access.get_llm_usage if initializer.sqlite_store is not None else None,
         notifications=history,
-        integrations=IntegrationConfig.from_settings(settings, config) if settings else None,
+        integrations=integrations,
         llm_activity=access.get_llm_activity if initializer.sqlite_store is not None else None,
-        health=build_health(initializer, settings, config, retrieval, llm, zalo, subscribers),
+        health=build_health(
+            initializer, settings, config, retrieval, llm, zalo, subscribers, integrations
+        ),
         zalo=zalo,
     )
     return WebServer(

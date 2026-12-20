@@ -92,3 +92,35 @@ def test_scheduler_start_without_success_is_not_fresh(tmp_path):
     data["acquisition_pipeline:success"] = "2026-12-20T03:33:00"
     path.write_text(json.dumps(data))
     assert scheduled(path, time(3, 30), datetime(2026, 12, 20, 5))
+
+
+def test_separate_transactional_and_outbound_channels():
+    from types import SimpleNamespace
+
+    from app.services.ops.health import channel_probes
+
+    web = SimpleNamespace(account_mail_enabled=True, email_callbacks_enabled=False)
+    settings = SimpleNamespace(
+        notification=SimpleNamespace(enabled_channels=["zalo"]), zalo_webhook_enabled=False
+    )
+    config = SimpleNamespace(email_configured=False, zalo_configured=True)
+
+    def run():
+        service = HealthService(
+            [
+                Probe("storage", True, lambda: True),
+                *channel_probes(settings, web, config, None, None),
+            ]
+        )
+        service.refresh()
+        return [c.reason for c in service.report().checks[1:]]
+
+    assert run() == ["ok", "ok"]
+    settings.notification.enabled_channels.append("email")
+    assert run() == ["failed", "ok"]
+    settings.zalo_webhook_enabled = True
+    assert run() == ["failed", "failed"]
+    settings.zalo_webhook_enabled = False
+    settings.notification.enabled_channels.clear()
+    web.account_mail_enabled = False
+    assert run() == ["disabled", "disabled"]

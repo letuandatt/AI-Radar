@@ -255,7 +255,37 @@ def keyword_probe(monitor: RepositoryHealthMonitor, path: Path, retrieval):
     return check
 
 
-def build_health(initializer, settings, web, retrieval, llm, zalo, subscribers, registry=PROCESS):
+def channel_probes(settings, web, integrations, zalo, subscribers) -> list[Probe]:
+    channels = settings.notification.enabled_channels if settings else []
+    sends_email, sends_zalo = "email" in channels, "zalo" in channels
+    callbacks = web.email_callbacks_enabled
+    webhook = bool(settings and settings.zalo_webhook_enabled)
+
+    def mail_ready() -> bool:
+        # Account mail validates its own sender and credentials on worker startup.
+        # Its transactional messages do not depend on the digest subscriber store.
+        return (not callbacks or subscribers is not None) and (
+            not sends_email or bool(integrations and integrations.email_configured)
+        )
+
+    def zalo_ready() -> bool:
+        return (not webhook or zalo is not None) and (
+            not sends_zalo or bool(integrations and integrations.zalo_configured)
+        )
+
+    return [
+        Probe(
+            "mail",
+            False,
+            mail_ready if web.account_mail_enabled or callbacks or sends_email else None,
+        ),
+        Probe("zalo", False, zalo_ready if webhook or sends_zalo else None),
+    ]
+
+
+def build_health(
+    initializer, settings, web, retrieval, llm, zalo, subscribers, integrations, registry=PROCESS
+):
     config = initializer.config
     # A browse-only binding lacks a full storage configuration. Fail closed.
     if not hasattr(config, "bm25_index_path"):
@@ -305,7 +335,6 @@ def build_health(initializer, settings, web, retrieval, llm, zalo, subscribers, 
             )
         )
 
-    channels = settings.notification.enabled_channels if settings else []
     accounts = web.auth_mode == "accounts"
     return HealthService(
         [
@@ -331,20 +360,7 @@ def build_health(initializer, settings, web, retrieval, llm, zalo, subscribers, 
             ),
             Probe("llm", False, generation),
             Probe("embedding", False, embedding),
-            Probe(
-                "mail",
-                False,
-                (lambda: subscribers is not None)
-                if web.account_mail_enabled or web.email_callbacks_enabled or "email" in channels
-                else None,
-            ),
-            Probe(
-                "zalo",
-                False,
-                (lambda: zalo is not None)
-                if settings and (settings.zalo_webhook_enabled or "zalo" in channels)
-                else None,
-            ),
+            *channel_probes(settings, web, integrations, zalo, subscribers),
             Probe(
                 "integrations",
                 False,

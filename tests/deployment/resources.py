@@ -54,6 +54,21 @@ def sample(dc, phase):
     print("S34 sample", phase, datetime.now(UTC).isoformat(), json.dumps(safe))
 
 
+def throttling(dc):
+    readings = {}
+    for name in ("app", "proxy", "qdrant"):
+        proc = dc("exec", "-T", name, "cat", "/sys/fs/cgroup/cpu.stat", ok=False)
+        values = dict(
+            row.split() for row in proc.stdout.decode().splitlines() if len(row.split()) == 2
+        )
+        readings[name] = (
+            [int(values["nr_throttled"]), int(values["throttled_usec"])]
+            if proc.returncode == 0 and {"nr_throttled", "throttled_usec"} <= values.keys()
+            else None
+        )
+    return readings
+
+
 def volume(dc):
     result = {}
     for service, path in (("app", "/var/lib/ai-radar"), ("qdrant", "/qdrant/storage")):
@@ -91,6 +106,7 @@ def exercise(dc, origin, ca):
             return latency
 
     started = datetime.now(UTC).isoformat()
+    initial_cpu = throttling(dc)
     before = volume(dc)
     sample(dc, "idle")
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -116,6 +132,13 @@ def exercise(dc, origin, ca):
             and tokens["direction=out"] == 8 * calls
         )
         assert admin.post(API + "/auth/logout", json={}).status_code == 204
+    final_cpu = throttling(dc)
+    cpu_delta = {
+        name: [b - a for a, b in zip(first, final_cpu[name], strict=True)]
+        if first and final_cpu[name]
+        else None
+        for name, first in initial_cpu.items()
+    }
     print(
         "S34 controlled",
         json.dumps(
@@ -125,6 +148,7 @@ def exercise(dc, origin, ca):
                 before_kib=before,
                 after_kib=volume(dc),
                 chat_ms=latency,
+                throttled_count_usec=cpu_delta,
                 quota_used=1,
                 fixture_tokens=tokens,
                 calls=calls,
