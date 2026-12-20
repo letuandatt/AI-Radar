@@ -66,6 +66,7 @@ def credentials(env):
         QDRANT_URL="https://qdrant:6333",
         QDRANT_CA_CERT="/run/qdrant-ca.crt",
         LOG_FORMAT="json",
+        METRICS_ENABLED="true",
     )
     require(all(env[k] == v for k, v in fixed.items()), "bindings")
     require(

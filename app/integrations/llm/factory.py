@@ -47,6 +47,7 @@ class LLMProviderFactory:
         rate_limit_wait_timeout: float = 30.0,
         daily_token_limit: int | None = None,
         daily_request_limit: int | None = None,
+        ollama_base_url: str = "http://localhost:11434",
     ) -> LLMProviderChain:
         """
         Create an LLM provider chain.
@@ -103,6 +104,7 @@ class LLMProviderFactory:
                 providers.append(
                     OllamaProvider(
                         model_name=config.ollama_model,
+                        base_url=ollama_base_url,
                         cost_tracker=cost_tracker,
                         logger=llm_logger,
                     )

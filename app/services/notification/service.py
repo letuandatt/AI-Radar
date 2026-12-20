@@ -6,6 +6,7 @@ from contextlib import suppress
 from typing import Protocol
 
 from app.core.logger import get_logger
+from app.core.metrics import active as metrics
 from app.services.email.models import normalize_email
 from app.services.email.subscriber_service import SubscriberService
 
@@ -144,6 +145,10 @@ class NotificationService:
                         results.append(adapter.deliver(message, email))
             elif allowed is None or "log" in allowed:
                 results.append(self._deliver(message, adapter, "log"))
+        for item in results:
+            metrics.get().increment(
+                "notification_deliveries_total", dict(channel=item.channel, status=item.status)
+            )
         return results
 
     def _deliver(

@@ -7,7 +7,9 @@ import secrets
 import shutil
 import ssl
 import subprocess
+import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,6 +20,7 @@ import yaml
 from scripts.restore import verify
 from scripts.validate_deployment import private_env, release_images, validate_config
 from scripts.verify_deployment import API, login, public, runtime_image, synthetic
+from tests.deployment.resources import exercise
 from tests.deployment.staging_seed import INTERNAL, PUBLIC
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +29,7 @@ ORIGIN = "https://" + HOST
 OLLAMA = """
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import time
 class Handler(BaseHTTPRequestHandler):
     def result(self,obj):
         data=json.dumps(obj).encode()
@@ -37,8 +41,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.result({"models":[{"name":"nomic-embed-text-v2-moe"}]})
     def do_POST(self):
-        assert self.path=="/api/embed"
-        self.result({"embeddings":[[1.0]+[0.0]*767]})
+        payload=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path=="/api/embed":
+            self.result({"embeddings":[[1.0]+[0.0]*767]})
+            return
+        assert self.path=="/api/chat"
+        # Controlled service time keeps the request in flight across a stats sample.
+        time.sleep(2.5)
+        if "normalized_query" in json.dumps(payload.get("format",{})):
+            data=dict(normalized_query="container",keywords=["container"],confidence=0.9)
+        else:
+            data=dict(answer="",citation_ids=[],confidence=0.0,insufficient_context=True)
+        self.result(dict(model="qwen3:4b",created_at="2026-12-20T00:00:00Z",done=True,
+                    message=dict(role="assistant",content=json.dumps(data)),done_reason="stop",
+                    prompt_eval_count=32,eval_count=8))
 HTTPServer(("0.0.0.0",11434),Handler).serve_forever()
 """
 
@@ -225,6 +241,50 @@ def test_rehearsal(tmp_path, monkeypatch):
     check = ["exec", "-T", "app", "python", "-m", "scripts.verify_deployment", "--internal"]
     ca = ssl.create_default_context(cafile=str(tmp_path / ".deploy/web-ca.crt"))
 
+    manifest["local_images"] = {
+        name: subprocess.check_output(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", image], text=True
+        ).strip()
+        for name, image in images.items()
+    }
+    (tmp_path / ".deploy/release.json").write_text(json.dumps(manifest))
+
+    def verifier(expected):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "scripts.verify_deployment",
+                "--base-url",
+                ORIGIN,
+                "--compose",
+                "--metrics",
+                "--json",
+                "--rehearsal-project",
+                project,
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            timeout=65,
+            env=dict(os.environ, PYTHONPATH=str(ROOT), RADAR_STAGING_ORIGIN=ORIGIN),
+        )
+        report = json.loads(result.stdout)
+        assert result.returncode == expected, report
+        assert report["ok"] == (expected == 0)
+        if expected == 0:
+            assert report["checks"]["metrics"]
+
+    def await_state(client, expected):
+        end = time.monotonic() + 25
+        while time.monotonic() < end:
+            response = client.get(API + "/ready")
+            assert client.get(API + "/health").json() == {"status": "ok"}
+            if response.json() == {"status": expected}:
+                assert response.status_code == (503 if expected == "unavailable" else 200)
+                return datetime.now(UTC).isoformat()
+            time.sleep(0.3)
+        pytest.fail("readiness transition timed out: " + expected)
+
     def start():
         dc("up", "-d", "--wait", "--wait-timeout", "90", "app", "proxy")
         with httpx.Client(
@@ -254,11 +314,52 @@ def test_rehearsal(tmp_path, monkeypatch):
             base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
         ) as c:
             identities(c, monkeypatch)
-        dc("stop", "qdrant")
-        assert dc(*check, ok=False).returncode != 0
-        dc("start", "qdrant")
-        dc("exec", "-T", "app", "python", "/opt/radar/probe.py", "wait")
-        dc(*check)
+        verifier(0)
+        exercise(dc, ORIGIN, ca)
+        with httpx.Client(
+            base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
+        ) as c:
+            failure = datetime.now(UTC).isoformat()
+            dc("stop", "qdrant")
+            detected = await_state(c, "unavailable")
+            verifier(1)
+            restarting = datetime.now(UTC).isoformat()
+            dc("start", "qdrant")
+            recovered = await_state(c, "ready")
+            print("S34 readiness", failure, detected, restarting, recovered)
+            verifier(0)
+            dc(
+                "exec",
+                "-T",
+                "app",
+                "python",
+                "-c",
+                "import os;os.unlink(os.environ['BM25_INDEX_PATH'])",
+            )
+            await_state(c, "degraded")
+            assert c.get("/").status_code == 200
+            token = c.get(API + "/auth/session").json()["csrf_token"]
+            assert (
+                c.post(
+                    API + "/retrieval/search",
+                    headers={"X-CSRF-Token": token},
+                    json={"query": "container", "method": "keyword"},
+                ).status_code
+                == 503
+            )
+        dc("stop", "proxy", "app")
+        start()
+        verifier(0)
+        with httpx.Client(
+            base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
+        ) as c:
+            token = c.get(API + "/auth/session").json()["csrf_token"]
+            assert c.post(
+                API + "/retrieval/search",
+                headers={"X-CSRF-Token": token},
+                json={"query": "container", "method": "keyword"},
+            ).json()["results"]
+        print("S34 BM25 degraded, rebuilt and verified")
         dc("stop", "proxy", "app")
         backup = dc(
             *run, "app", "-m", "scripts.backup", "--capture", data=json.dumps(manifest).encode()
@@ -280,6 +381,8 @@ def test_rehearsal(tmp_path, monkeypatch):
         )
         print("S33 rollback through verified HTTPS seconds", round(time.monotonic() - then, 2))
         logs = dc("logs").stdout
+        assert b'"event":"request_complete"' in logs
+        assert b"S34_SECRET" not in logs
         for secret in (key, password, marker):
             if secret.encode() in logs:
                 pytest.fail("private marker in logs")

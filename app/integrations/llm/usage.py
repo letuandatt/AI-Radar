@@ -6,6 +6,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from uuid import uuid4
 
+from app.core.metrics import active, measure
+
 
 @dataclass
 class RequestUsage:
@@ -46,6 +48,22 @@ def request_scope() -> Iterator[RequestUsage]:
         yield usage
     finally:
         _current_usage.reset(token)
+
+
+@contextmanager
+def measured_request(method: str, *, reuse: bool = False) -> Iterator[RequestUsage]:
+    """A gateway and its provider chain share a single observation, including retries."""
+    current = current_request_usage()
+    if reuse and current is not None:
+        yield current
+        return
+    with measure("llm", {"request_type": method}), request_scope() as usage:
+        try:
+            yield usage
+        finally:
+            if usage.attempts:
+                for direction, total in (("in", usage.tokens_in), ("out", usage.tokens_out)):
+                    active.get().increment("llm_tokens_total", dict(direction=direction), total)
 
 
 @contextmanager

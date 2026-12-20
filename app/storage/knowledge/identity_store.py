@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from app.core.metrics import audit_failures
 from app.storage.knowledge.identity_schema import DDL, VERSION
 
 
@@ -65,6 +66,7 @@ class IdentityStore:
                 raise RuntimeError("Bootstrap an active administrator before starting accounts")
 
     @staticmethod
+    @audit_failures
     def audit(
         db: sqlite3.Connection,
         now: int,

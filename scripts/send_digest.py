@@ -26,9 +26,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from app.config.settings import get_settings
-    from app.core.logger import get_logger
+    from app.core.logger import get_logger, initialize_logging
     from app.core.run_metrics import RunMetrics
 
+    initialize_logging()
     settings = get_settings()
     if not settings.digest_enabled or not settings.notification.enabled_channels:
         return 0
@@ -36,21 +37,23 @@ def main(argv: list[str] | None = None) -> int:
 
     logger = get_logger("scripts.send_digest")
     run = RunMetrics.start("digest")
-    try:
-        code = publish_digest(settings, day.isoformat(), run)
-    except Exception:
-        run.set(digest_status="unavailable")
-        code = 1
-    finally:
-        run.finish()
-        run.save_jsonl(settings.run_metrics_path)
-    if code:
-        logger.error(
-            "Digest %s incomplete (%s). Review delivery history before retrying.",
-            day,
-            run.metrics.get("digest_status"),
-        )
-    return code
+    with run.context():
+        logger.info("start", extra={"event": "run_start"})
+        try:
+            code = publish_digest(settings, day.isoformat(), run)
+        except Exception:
+            run.set(digest_status="unavailable")
+            code = 1
+        finally:
+            run.finish()
+            run.save_jsonl(settings.run_metrics_path)
+        if code:
+            logger.error(
+                "Digest %s incomplete (%s). Review delivery history before retrying.",
+                day,
+                run.metrics.get("digest_status"),
+            )
+        return code
 
 
 if __name__ == "__main__":

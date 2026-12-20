@@ -191,18 +191,63 @@ def runtime_image(container, expected, sha):
     )
 
 
-def installed(origin, report):
+def check_metrics(client, report):
+    client.cookies.clear()
+    client.headers.pop("X-CSRF-Token", None)
+    login(client, "admin")
+    try:
+        data = body(get(client, API + "/metrics"))
+        details = body(get(client, API + "/admin/readiness"))
+        require(
+            data["scope"] == "process"
+            and data["counters"]["http_requests_total"]
+            and data["gauges"]["repository_items"][""] > 0,
+            "process sample",
+        )
+        checks = {c["name"]: c for c in details["checks"]}
+        require(
+            details["status"] == "ready"
+            and details["fresh"]
+            and all(
+                checks[k]["healthy"] for k in ("qdrant", "sqlite", "identity", "bm25", "storage")
+            ),
+            "readiness",
+        )
+        report["age_seconds"] = details["age_seconds"]
+    finally:
+        require(client.post(API + "/auth/logout", json={}).status_code == 204, "logout")
+
+
+def installed(origin, report, rehearsal=None):
     require(origin == private_env()["WEB_PUBLIC_ORIGIN"], "target")
     manifest = json.loads((PRIVATE / "release.json").read_text())
-    images = release_images(manifest)
-    report.update(sha=manifest["sha"], images=images)
-    child = compose_env()
+    command = list(COMPOSE)
+    if rehearsal:
+        # The native container validation job has no credentials for a registry.
+        require(
+            manifest["version"] == "staging"
+            and manifest["sha"] == os.environ["GITHUB_SHA"]
+            and os.environ.get("RADAR_STAGING_TEST") == "1"
+            and re.fullmatch("s33[a-f0-9]{10}", rehearsal),
+            "private rehearsal only",
+        )
+        command[3] = rehearsal
+        command.extend(["-f", "fixtures.yml"])
+        images = {"app": "ai-radar:ci", "proxy": "ai-radar-proxy:ci"}
+        child = dict(os.environ, RADAR_IMAGE=images["app"], RADAR_PROXY_IMAGE=images["proxy"])
+        report.update(mode="rehearsal", sha=manifest["sha"], images=manifest["local_images"])
+    else:
+        images = release_images(manifest)
+        report.update(sha=manifest["sha"], images=images)
+        child = compose_env()
     for service, image in images.items():
-        cid = output(*COMPOSE, "ps", "-q", service, env=child)
+        cid = output(*command, "ps", "-q", service, env=child)
         (container,) = json.loads(output("docker", "inspect", cid))
         runtime_image(container, image, manifest["sha"])
+        if rehearsal:
+            require(container["Image"] == manifest["local_images"][service], "image drift")
     output(
-        *COMPOSE,
+        *command,
         "exec",
         "-T",
         "app",
@@ -218,6 +263,7 @@ def installed(origin, report):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url")
+    parser.add_argument("--rehearsal-project")
     for flag in ("json", "compose", "synthetic", "chat", "internal", "metrics"):
         parser.add_argument("--" + flag, action="store_true")
     args = parser.parse_args()
@@ -230,11 +276,11 @@ def main():
     origin = args.base_url
     if not origin or not re.fullmatch(r"https://[a-z0-9.-]+", origin):
         parser.error("use an HTTPS origin")
-    if args.metrics:
-        parser.error("metrics verification requires T279")
+    if args.rehearsal_project and not (args.metrics and args.compose):
+        parser.error("rehearsal requires metrics and compose")
     if args.chat and not args.synthetic:
         parser.error("chat requires synthetic staging")
-    if args.synthetic:
+    if args.synthetic or args.metrics:
         allowed = os.getenv("RADAR_STAGING_ORIGIN") == origin
         if args.compose:
             try:
@@ -246,7 +292,10 @@ def main():
             parser.error("synthetic checks require an explicit staging target")
     start = time.monotonic()
     report = dict(
-        mode="synthetic" if args.synthetic else "read-only", checks={}, sha=None, images={}
+        mode="synthetic" if args.synthetic or args.metrics else "read-only",
+        checks={},
+        sha=None,
+        images={},
     )
     step = "tls"
     try:
@@ -261,11 +310,17 @@ def main():
         ) as client:
             if args.compose:
                 step = "images_and_storage"
-                installed(origin, report)
+                installed(origin, report, args.rehearsal_project)
                 report["checks"][step] = True
             step = "https_assets_health"
             public(client)
             report["checks"][step] = True
+            if args.metrics:
+                step = "metrics"
+                check_metrics(client, report)
+                report["checks"][step] = True
+                client.cookies.clear()
+                client.headers.pop("X-CSRF-Token", None)
             if args.synthetic:
                 step = "roles"
                 synthetic(client, report, args.chat)

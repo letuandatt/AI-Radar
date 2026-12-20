@@ -110,6 +110,7 @@ def test_container_stack(tmp_path):
     app["environment"].update(
         WEB_CSRF_SECRET=secrets.token_urlsafe(36),
         COHERE_API_KEY="",
+        ACQUISITION_SCHEDULE_ENABLED="false",
         WEB_PUBLIC_SOURCES=json.dumps([{"source_type": "rss", "source_name": "Public"}]),
     )
     with socket.socket() as sock:

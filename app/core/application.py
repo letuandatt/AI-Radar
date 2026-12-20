@@ -10,7 +10,9 @@ from datetime import datetime
 
 from ..config.settings import get_settings
 from ..core.logger import get_logger, initialize_logging, shutdown_logging
+from ..core.metrics import active as metrics
 from ..core.registry import ComponentRegistry
+from ..core.run_metrics import RunMetrics
 from ..core.scheduler import Job, Scheduler
 from ..fetchers.registry import (
     get_github_registry,
@@ -195,24 +197,25 @@ def _init_acquisition() -> DefaultAcquisitionPipeline:
         )
 
     # Register as a scheduled job
-    def knowledge_update_job() -> None:
+    def knowledge_update_job() -> bool | None:
         """Run acquisition, then forward its articles into processing (A1)."""
         acquisition_result = pipeline.run()
         if processing_pipeline is None or not acquisition_result.articles:
-            return
+            return None
         try:
             processing_result = run_knowledge_update(acquisition_result, processing_pipeline)
         except Exception as error:
             logger.error("Knowledge update failed: %s", error, exc_info=True)
-            return
+            return False
         if processing_result is None:
-            return
+            return None
         logger.info(
             "Knowledge update completed: created=%d, updated=%d, failed=%d",
             processing_result.objects_created,
             processing_result.objects_updated,
             processing_result.failed_objects,
         )
+        return processing_result.failed_objects == 0
 
     job = Job(
         job_id="acquisition_pipeline",
@@ -497,11 +500,26 @@ def run_scheduled_cycle(scheduler: Scheduler, now: datetime) -> list[str]:
     executed: list[str] = []
     for job in scheduler.get_due_jobs(now):
         scheduler.mark_run(job.job_id, now)
+        metrics.get().set_gauge(
+            "scheduler_last_run_timestamp", now.timestamp(), dict(job=job.job_id)
+        )
         executed.append(job.job_id)
-        try:
-            job.func()
-        except Exception as error:
-            logger.error("Scheduled job %s failed: %s", job.job_id, error, exc_info=True)
+        run = RunMetrics.start(job.job_id)
+        with run.context():
+            logger.info("job", extra={"event": "run_start"})
+            run.set(status="failed")
+            try:
+                if job.func() is False:
+                    continue
+                scheduler.mark_success(job.job_id, now)
+                metrics.get().set_gauge(
+                    "scheduler_last_success_timestamp", now.timestamp(), dict(job=job.job_id)
+                )
+                run.set(status="success")
+            except Exception:
+                logger.error("Scheduled job %s failed", job.job_id, extra={"event": "job_failed"})
+            finally:
+                run.finish()
     return executed
 
 
