@@ -202,3 +202,21 @@ and a root-owned forced command. Docker privileges are effectively host control.
    `json.dumps(data, sort_keys=True) + "\n"` after replacing version. Verify
    the approved digests are unchanged. A new main merge commit needs its own
    staging run. No tag, push or PR starts a rollout.
+
+### Validation from the private edge
+
+Map the approved domain to the host loopback in the verifier's private resolver.
+Run `python -m scripts.verify_deployment --base-url https://news.example.org --compose --json`
+with the actual origin. It verifies immutable runtime image IDs and revision labels,
+account activation, a SQLite row count, a readable vector, HTTPS, a hashed asset,
+the Host boundary and the two JSON probes. A blank install stays isolated until
+approved records and their vectors are imported. Exit 0 passes, 1 stops a
+cutover, 2 indicates invalid options. GET retries are limited to three attempts
+with two seconds between transient failures. POST is never retried.
+
+Only on synthetic staging, inject RADAR_STAGING_ORIGIN, RADAR_TEST_USER_EMAIL,
+RADAR_TEST_USER_PASSWORD, RADAR_TEST_ADMIN_EMAIL and RADAR_TEST_ADMIN_PASSWORD
+through a private process environment. Set RADAR_TEST_QUERY to a term present
+in the approved corpus and add --synthetic. These tests create sessions and
+consume search counters. Add --chat only with explicit permission for one
+charged streaming question. --metrics is reserved for T279.
