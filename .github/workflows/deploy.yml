@@ -1,0 +1,128 @@
+name: Approved deployment
+on:
+  workflow_dispatch:
+    inputs:
+      tier:
+        required: true
+        type: choice
+        options: [staging, production]
+      revision:
+        required: true
+        type: string
+        description: Full SHA of the selected branch
+      tag:
+        type: string
+        description: Production only, for example 1.0.0
+      staging_run:
+        type: string
+        description: Successful staging deployment run ID for promotion
+permissions:
+  contents: read
+concurrency:
+  group: radar-deploy
+  cancel-in-progress: false
+env:
+  TIER: ${{ inputs.tier }}
+  REVISION: ${{ inputs.revision }}
+  TAG: ${{ inputs.tag }}
+  STAGING_RUN: ${{ inputs.staging_run }}
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require matching source and successful container checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m scripts.release_manifest
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/container.yml/runs?head_sha=$REVISION&status=success" |
+            jq -e 'any(.workflow_runs[]; .head_sha == env.REVISION and (.event == "push" or .event == "workflow_dispatch") and .head_repository.full_name == env.GITHUB_REPOSITORY)' >/dev/null
+          if [[ "$TIER" == production ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGING_RUN" |
+              jq -e '.path == ".github/workflows/deploy.yml" and .event == "workflow_dispatch" and .head_sha == env.REVISION and .conclusion == "success"' >/dev/null
+          fi
+  publish:
+    needs: validate
+    if: inputs.tier == 'staging'
+    environment: registry
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish both targets and resolve platform digests
+        run: |
+          set -euo pipefail
+          for pair in runtime:app proxy:proxy; do
+            repo=ghcr.io/letuandatt/ai-radar
+            if [[ "$pair" == proxy:* ]]; then repo+="-proxy"; fi
+            docker buildx build --platform linux/amd64,linux/arm64 --push \
+              --label "org.opencontainers.image.revision=$REVISION" \
+              --target "${pair%:*}" --metadata-file "${pair#*:}.json" \
+              -t "$repo:$REVISION-$GITHUB_RUN_ID" .
+          done
+          python -m scripts.release_manifest assemble
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staged-pair
+          path: release.json
+          if-no-files-found: error
+  deploy:
+    needs: [validate, publish]
+    if: >-
+      always() && !cancelled() && needs.validate.result == 'success' &&
+      (needs.publish.result == 'success' || (inputs.tier == 'production' && needs.publish.result == 'skipped'))
+    environment: ${{ inputs.tier }}
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: staged-pair
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.staging_run || github.run_id }}
+      - if: inputs.tier == 'production'
+        run: python -m scripts.release_manifest assemble
+      - name: Send only the approved manifest to the forced command
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          PRIVATE_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$HOST" =~ ^[a-z0-9][a-z0-9.-]+$ ]]
+          key=$(mktemp)
+          hosts=$(mktemp)
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$key"
+          printf '%s\n' "$HOST_KEYS" > "$hosts"
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$hosts" -o GlobalKnownHostsFile=/dev/null \
+            -i "$key" "deploy@$HOST" < release.json

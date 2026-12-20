@@ -7,6 +7,9 @@ on:
       - .dockerignore
       - docker-compose*.yml
       - docker/**
+      - deploy/**
+      - .github/workflows/deploy.yml
+      - .env.production.example
       - app/**
       - prompts/**
       - scripts/**
