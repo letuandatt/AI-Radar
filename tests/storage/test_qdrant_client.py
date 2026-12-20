@@ -16,6 +16,7 @@ def mock_settings():
     """Provide a mock Settings object for testing."""
     settings = MagicMock()
     settings.qdrant_url = "http://localhost:6333"
+    settings.qdrant_ca_cert = ""
     settings.qdrant_api_key = "test-api-key"
     return settings
 

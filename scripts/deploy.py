@@ -1,0 +1,134 @@
+"""Host-side cutover. Every release has its own checkout and private configuration."""
+
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+from pathlib import Path
+
+from scripts.validate_deployment import COMPOSE, compose_env, output, private_env, require
+
+STATE = Path("/var/lib/ai-radar-deploy")
+RUN = ["run", "--rm", "--no-deps", "-T", "--entrypoint", "python", "app"]
+CHECK = [*RUN, "-m", "scripts.validate_deployment", "--runtime"]
+
+
+def run(*args, **kw):
+    subprocess.run(args, check=True, **kw)
+
+
+def record(name, value):
+    temp = STATE / (name + ".new")
+    temp.write_text(str(value))
+    temp.replace(STATE / name)
+
+
+def compose(*args):
+    run(*COMPOSE, *args, env=compose_env())
+
+
+def precheck():
+    run("python", "-m", "scripts.validate_deployment", "--production", "--json")
+
+
+def frozen_backup():
+    run("deploy/backup.sh", env=compose_env())
+
+
+def switch(args):
+    current, prepared = STATE / "current", STATE / "prepared"
+    target = Path.cwd()
+    if args.rollback:
+        target = Path((STATE / "previous").read_text())
+    old = Path(current.read_text()) if current.exists() else None
+    if args.dry_run:
+        print("rollback" if args.rollback else "upgrade" if old else "first installation")
+        print("validate -> freeze writers -> backup -> accounts -> liveness -> HTTPS")
+        return
+    require(os.environ.get("RADAR_ISOLATED") == "yes", "isolate traffic and external jobs")
+    os.chdir(target)
+    precheck()
+    if args.activate:
+        require(prepared.read_text() == str(target), "not prepared")
+    else:
+        require(not prepared.exists(), "pending cutover")
+        if old:
+            require(old != target, "use a separate immutable checkout")
+            os.chdir(old)
+            precheck()
+            before = private_env()
+            os.chdir(target)
+            after = private_env()
+            require(
+                all(
+                    before[k] == after[k]
+                    for k in ("QDRANT_API_KEY", "EMBEDDING_PROVIDER", "RADAR_HOST")
+                ),
+                "separate migration needed",
+            )
+        else:
+            require(
+                args.prepare and (STATE / "native-fallback").is_file(),
+                "prepare native fallback first",
+            )
+            require(not output(*COMPOSE, "ps", "-aq", env=compose_env()), "unmanaged installation")
+        compose("pull", "app", "proxy", "qdrant")
+        compose(*CHECK)
+        if old:
+            os.chdir(old)
+            compose("stop", "proxy", "app")
+            frozen_backup()
+            record("previous", old)
+            os.chdir(target)
+        compose("up", "-d", "qdrant")
+        record("prepared", target)
+        if args.prepare:
+            print(
+                "Keep traffic isolated. Complete the offline accounts checklist before --activate."
+            )
+            return
+    compose(*CHECK, "--active")
+    if args.activate:
+        frozen_backup()
+    compose("up", "-d", "--no-deps", "app")
+    run("deploy/wait_healthy.sh", *COMPOSE, env=compose_env())
+    compose("up", "-d", "--no-deps", "--force-recreate", "proxy")
+    run(
+        "python",
+        "-m",
+        "scripts.verify_deployment",
+        "--base-url",
+        private_env()["WEB_PUBLIC_ORIGIN"],
+        "--compose",
+        "--json",
+    )
+    record("current", target)
+    prepared.unlink()
+    print("Verified. Traffic remains isolated until operator approval.")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    for flag in ("prepare", "activate", "upgrade", "rollback"):
+        mode.add_argument("--" + flag, action="store_true")
+    args = parser.parse_args()
+    if not any(vars(args).values()):
+        parser.error("choose an operation")
+    try:
+        if args.dry_run:
+            switch(args)
+        else:
+            with (STATE / "lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                switch(args)
+    except Exception:
+        print(json.dumps({"ok": False, "reason": "cutover stopped, keep traffic isolated"}))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -15,6 +15,7 @@ from qdrant_client.http.exceptions import UnexpectedResponse
 from app.core.circuit_breaker import CircuitBreaker
 from app.core.logger import get_logger
 from app.core.retry import retry_on_transient_error
+from app.storage.qdrant_tls import tls_options
 from app.storage.vector.base import VectorPoint
 from app.storage.vector.config import (
     QDRANT_BATCH_SIZE,
@@ -67,6 +68,8 @@ class QdrantVectorStore:
         max_retries: int = QDRANT_MAX_RETRIES,
         circuit_breaker: CircuitBreaker | None = None,
         index_config: VectorIndexConfig | None = None,
+        api_key: str = "",
+        ca_cert: str = "",
     ) -> None:
         self._url = url
         self._collection_name = collection_name
@@ -77,7 +80,13 @@ class QdrantVectorStore:
             failure_threshold=QDRANT_CIRCUIT_FAILURE_THRESHOLD,
             recovery_timeout=QDRANT_CIRCUIT_RECOVERY_TIMEOUT,
         )
-        self._client = QdrantClient(url=url, timeout=timeout, check_compatibility=False)
+        self._client = QdrantClient(
+            url=url,
+            timeout=timeout,
+            check_compatibility=False,
+            api_key=api_key or None,
+            **tls_options(ca_cert),
+        )
         self._index_config = index_config or VectorIndexConfig()
 
     # ------------------------------------------------------------------

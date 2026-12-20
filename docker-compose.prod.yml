@@ -1,0 +1,39 @@
+x-logging: &rotation
+  driver: json-file
+  options: {max-size: "10m", max-file: "5"}
+
+services:
+  app:
+    build: !reset null
+    image: ${RADAR_IMAGE:?missing release image}
+    logging: *rotation
+    ports: !override ["127.0.0.1:443:8443"]
+    env_file: !override [.env.production]
+    environment: !override {}
+    volumes:
+      - ./.deploy/qdrant-ca.crt:/run/qdrant-ca.crt:ro
+  proxy:
+    build: !reset null
+    image: ${RADAR_PROXY_IMAGE:?missing release proxy}
+    logging: *rotation
+    environment:
+      RADAR_HOST: ${RADAR_HOST:?missing host}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        envsubst '$$RADAR_HOST' </etc/nginx/https.template >/tmp/https.conf
+        exec nginx -c /tmp/https.conf -g 'daemon off;'
+    volumes:
+      - ./.deploy/web.crt:/run/web.crt:ro
+      - ./.deploy/web.key:/run/web.key:ro
+  qdrant:
+    logging: *rotation
+    environment:
+      QDRANT__SERVICE__ENABLE_TLS: "true"
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?missing storage credential}
+      QDRANT__TLS__CERT: /run/qdrant.crt
+      QDRANT__TLS__KEY: /run/qdrant.key
+    volumes:
+      - ./.deploy/qdrant.crt:/run/qdrant.crt:ro
+      - ./.deploy/qdrant.key:/run/qdrant.key:ro

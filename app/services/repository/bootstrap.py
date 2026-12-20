@@ -51,6 +51,8 @@ def build_repository_config(settings: Settings) -> RepositoryConfig:
         sqlite_path=settings.sqlite_path,
         backup_path=settings.backup_path,
         qdrant_url=settings.qdrant_url,
+        qdrant_api_key=settings.qdrant_api_key,
+        qdrant_ca_cert=settings.qdrant_ca_cert,
         qdrant_collection="knowledge_objects",
         bm25_index_path=settings.bm25_index_path,
         embedding_provider_type=settings.embedding_provider,

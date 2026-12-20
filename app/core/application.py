@@ -219,6 +219,9 @@ def _init_acquisition() -> DefaultAcquisitionPipeline:
         func=knowledge_update_job,
         schedule=settings.acquisition_schedule_time,
     )
+    if not settings.acquisition_schedule_enabled:
+        logger.info("Acquisition scheduler disabled")
+        return pipeline
     scheduler.register_job(job)
     logger.info(
         "Acquisition pipeline registered with schedule: %s",
