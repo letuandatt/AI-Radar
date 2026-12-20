@@ -156,3 +156,47 @@ class BrevoEmailClient:
                     raise EmailSendError(error, unknown=unknown)
                 self._pause(wait)
         raise AssertionError("Unreachable")
+
+    def send_account(self, email: str, purpose: str, origin: str, token: str) -> None:
+        """Send once, plain text only. No HTML tracking or newsletter metadata."""
+        import re
+        from hashlib import sha256
+        from urllib.parse import urlsplit
+        from uuid import UUID
+
+        http_url(origin, https_only=True)
+        parts = urlsplit(origin)
+        if (
+            parts.path
+            or parts.query
+            or parts.fragment
+            or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
+        ):
+            raise ValueError("Invalid account link")
+        subject, path, minutes = {
+            "register": ("Verify your AI-Radar email", "verify-email", 30),
+            "reset": ("Reset your AI-Radar password", "reset-password", 15),
+        }[purpose]
+        link = f"{origin}/{path}#token={token}"
+        key = str(UUID(bytes=sha256((purpose + token).encode()).digest()[:16], version=4))
+        payload = {
+            "sender": self._sender,
+            "to": [{"email": normalize_email(email)}],
+            "subject": subject,
+            "headers": {"idempotencyKey": key},
+            "textContent": f"{subject} within {minutes} minutes.\n\n{link}\n\n"
+            "If you did not request this, ignore this email.",
+        }
+        try:
+            with httpx.Client(
+                timeout=10, transport=self._transport, follow_redirects=False, trust_env=False
+            ) as client:
+                response = client.post(
+                    "https://api.brevo.com/v3/smtp/email",
+                    json=payload,
+                    headers={"api-key": self._key, "accept": "application/json"},
+                )
+        except httpx.TransportError:
+            raise EmailSendError("Account mail outcome unknown", unknown=True) from None
+        if response.status_code != 201:
+            raise EmailSendError("Account mail unavailable", unknown=response.status_code >= 500)

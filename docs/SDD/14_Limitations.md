@@ -124,17 +124,14 @@ Các khả năng này chỉ được xem xét khi xuất hiện nhu cầu thực
 
 # 14.8 User Management
 
-AI-Radar không xây dựng hệ thống quản lý người dùng.
+Phiên bản đầu tiên chưa hỗ trợ tài khoản. Từ 0.8.0, chế độ accounts trên web
+hỗ trợ đăng ký qua email, phiên riêng, khôi phục mật khẩu và hai vai trò User,
+Admin. Khách chỉ xem nguồn công khai. Đăng ký mặc định đóng. Mỗi người dùng
+quản lý đánh giá và lựa chọn nhận tin của chính mình.
 
-Do đó không bao gồm:
-
-- User Registration.
-- Authentication.
-- Authorization.
-- Role Management.
-- Permission Management.
-
-Hệ thống hiện chỉ tập trung vào việc cung cấp tri thức thông qua các kênh tích hợp.
+Hệ thống dùng một kho chung và tập quyền cố định. Chưa hỗ trợ nhiều tổ chức,
+vai trò tùy chỉnh hay đăng nhập liên thông với Zalo, CLI và MCP. Xem
+[hướng dẫn chuyển đổi](../Accounts.md).
 
 ---
 

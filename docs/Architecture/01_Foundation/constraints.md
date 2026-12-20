@@ -53,18 +53,28 @@ Kiến trúc phải tuân thủ nghiêm ngặt quy tắc phụ thuộc một chi
 - **Ràng buộc:** Hệ thống không chạy daemon liên tục để chờ dữ liệu mới.
 - **Tác động:** Kiến trúc phải hỗ trợ khởi động nhanh (Fast Startup) vì mỗi lần Scheduler kích hoạt, container sẽ start, chạy pipeline và sau đó có thể stop.
 
-### 3. No User Management
-- **Ràng buộc:** Hệ thống không có database người dùng, không có authentication/authorization phức tạp.
-- **Tác động:** Kiến trúc bảo mật chỉ tập trung vào bảo vệ API Keys và Webhook Secret, không cần xây dựng module quản lý session hay role-based access control (RBAC).
+### 3. Tài khoản chỉ áp dụng trên web
+
+Từ 0.8.0, API web kiểm tra quyền trên từng thao tác và phạm vi dữ liệu.
+Tài khoản, phiên, sự kiện bảo mật và đánh giá cá nhân nằm trong SQLite.
+Dịch vụ nền và callback vẫn sử dụng cơ chế xác thực riêng.
 
 ## Ràng buộc về Phạm vi (Scope Constraints)
 
 Các chức năng sau bị loại trừ khỏi kiến trúc hiện tại và không được phép thiết kế chỗ trống (placeholder) cho chúng nếu chưa có yêu cầu thay đổi chính thức:
 - **GraphRAG:** Không xây dựng Knowledge Graph.
 - **Multi-Agent:** Không sử dụng mô hình Agent tự chủ.
-- **Web Dashboard:** Không có giao diện người dùng web.
+- **Web Dashboard** chỉ quản trị một kho chung theo các quyền cố định.
+
 - **Real-time Streaming:** Không xử lý dữ liệu stream (chỉ batch processing).
 
 ## Kết luận
 
 Các ràng buộc trên tạo nên "khung xương" cứng cho kiến trúc AI-Radar. Mọi quyết định thiết kế chi tiết trong các View tiếp theo (Structure, Runtime, Operations) đều phải nằm gọn trong các giới hạn này. Việc tuân thủ các constraints giúp hệ thống giữ được sự đơn giản, dễ bảo trì và tập trung vào giá trị cốt lõi là Knowledge Intelligence.
+
+### Chuyển đổi sang tài khoản web trong 0.8.0
+
+Chế độ legacy hỗ trợ Basic trên kho cũ. Chạy bootstrap và chuyển đánh giá
+cho đúng chủ kho trước khi mở dịch vụ. Sau khi chuyển dữ liệu, API từ chối
+khởi động ở chế độ legacy. Giữ listener trên loopback và tuân thủ
+[quy trình khôi phục](../../Accounts.md).

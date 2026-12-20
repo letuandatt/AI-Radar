@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from app.models.read_scope import ReadScope, visibility
+
 
 def _utc_micros(value: str | None) -> int | None:
     """Compare timestamps without SQLite julianday rounding across midnight."""
@@ -33,6 +35,7 @@ class SQLiteBrowseStore:
     def page(
         self,
         *,
+        scope: ReadScope | None = None,
         source_types: list[str],
         source_names: list[str],
         topics: list[str],
@@ -50,7 +53,7 @@ class SQLiteBrowseStore:
             raise ValueError("Invalid pagination")
 
         where, values = self._where(
-            source_types, source_names, topics, published_after, published_before
+            source_types, source_names, topics, published_after, published_before, scope
         )
         expression = f"utc_micros({sort_field})" if sort_field.endswith("_at") else sort_field
 
@@ -76,6 +79,7 @@ class SQLiteBrowseStore:
     def matching_ids(
         self,
         *,
+        scope: ReadScope | None = None,
         source_types: list[str],
         source_names: list[str],
         topics: list[str],
@@ -84,7 +88,7 @@ class SQLiteBrowseStore:
     ) -> frozenset[str]:
         """Resolve eligibility without loading article text or applying page limits."""
         where, values = self._where(
-            source_types, source_names, topics, published_after, published_before
+            source_types, source_names, topics, published_after, published_before, scope
         )
 
         with closing(self._connect()) as connection:
@@ -97,9 +101,10 @@ class SQLiteBrowseStore:
             )
 
     @staticmethod
-    def _where(source_types, source_names, topics, published_after, published_before):
+    def _where(source_types, source_names, topics, published_after, published_before, scope):
         """Share exact AND/OR/date/deletion semantics across browse and retrieval."""
-        clauses, values = ["deleted_at IS NULL"], []
+        restriction, values = visibility(scope)
+        clauses = ["deleted_at IS NULL", restriction]
 
         for column, choices in (("source_type", source_types), ("source_name", source_names)):
             if choices:
@@ -120,3 +125,28 @@ class SQLiteBrowseStore:
 
         where = " AND ".join(clauses)
         return where, values
+
+    def facets(self, scope: ReadScope | None) -> list[dict[str, str]]:
+        condition, values = visibility(scope)
+        with closing(self._connect()) as db:
+            db.row_factory = sqlite3.Row
+            return [
+                dict(r)
+                for r in db.execute(
+                    "SELECT DISTINCT source_type,source_name FROM knowledge_objects "
+                    f"WHERE deleted_at IS NULL AND {condition} ORDER BY source_type,source_name",
+                    values,
+                )
+            ]
+
+    def contains(self, item_id: str, scope: ReadScope | None) -> bool:
+        condition, values = visibility(scope)
+        with closing(self._connect()) as db:
+            return (
+                db.execute(
+                    "SELECT 1 FROM knowledge_objects WHERE id=? "
+                    f"AND deleted_at IS NULL AND {condition}",
+                    [item_id, *values],
+                ).fetchone()
+                is not None
+            )

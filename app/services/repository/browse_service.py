@@ -2,6 +2,7 @@
 
 import json
 
+from app.models.read_scope import ReadScope
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_models import BrowseItem, BrowsePage, BrowseQuery
 from app.services.repository.query_models import PageInfo
@@ -15,9 +16,9 @@ class BrowseService:
         self.access = access
         self._store = store
 
-    def search(self, query: BrowseQuery) -> BrowsePage:
+    def search(self, query: BrowseQuery, *, scope: ReadScope | None = None) -> BrowsePage:
         """Read an exact filtered total and summaries, without loading full contents."""
-        rows, total = self._store.page(**query.model_dump(mode="json"))
+        rows, total = self._store.page(scope=scope, **query.model_dump(mode="json"))
         items = []
 
         for row in rows:
@@ -38,9 +39,10 @@ class BrowseService:
             ),
         )
 
-    def matching_ids(self, query: BrowseQuery) -> frozenset[str]:
+    def matching_ids(self, query: BrowseQuery, *, scope: ReadScope | None = None) -> frozenset[str]:
         """Resolve eligible search IDs through the repository gateway."""
         return self._store.matching_ids(
+            scope=scope,
             **query.model_dump(
                 mode="json",
                 include={
@@ -50,5 +52,11 @@ class BrowseService:
                     "published_after",
                     "published_before",
                 },
-            )
+            ),
         )
+
+    def facets(self, scope: ReadScope | None) -> list[dict[str, str]]:
+        return self._store.facets(scope)
+
+    def contains(self, item_id: str, scope: ReadScope | None) -> bool:
+        return self._store.contains(item_id, scope)

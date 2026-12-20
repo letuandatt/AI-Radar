@@ -434,7 +434,27 @@ def create_notification_service(
 
     def email(config: "EmailConfig") -> "NotificationChannel":
         nonlocal subscribers
+        from pydantic_settings.exceptions import SettingsError
+
+        from app.api.config import WebConfig
+        from app.services.notification.models import NotificationMessage
+
         subscribers = SubscriberService(EmailStore(store.path, policy), config.soft_bounce_limit)
+
+        def review(db, message):
+            if not isinstance(message, NotificationMessage):
+                return False
+            try:
+                web = WebConfig()
+                publication = web.publication(
+                    settings.digest_enabled
+                    and config.public_base_url.rstrip("/") == web.public_origin
+                )
+                return publication.reviewed_message(db, message)
+            except (ValueError, SettingsError, OSError):
+                return False
+
+        subscribers.store.review = review
         client = BrevoEmailClient(
             config.brevo_api_key.get_secret_value(),
             sender_email=config.sender_email,

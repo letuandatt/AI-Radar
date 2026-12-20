@@ -21,3 +21,10 @@ Một hệ thống tích hợp nhiều dịch vụ bên ngoài (Groq, Qdrant, Za
 -   Dự án cung cấp file `.env.example` làm template cho người dùng điền thông tin.
 -   Module `app/config/settings.py` chịu trách nhiệm đọc `os.getenv()` và đóng gói thành một object cấu hình duy nhất để các module khác sử dụng.
 -   Các giá trị mặc định (default values) cho các tham số không nhạy cảm (như `TOP_K=5`) có thể được đặt trong code để tiện cho việc phát triển local.
+
+## 0.8.0 web accounts
+
+Retain API v1 and server-side SQLite sessions. A role change, session revocation
+and audit entry share one write transaction. An offline command provides recovery.
+The existing Brevo transport serves account messages separately from optional
+digest subscriptions. The tradeoff is a single trusted host and a volatile mail queue.

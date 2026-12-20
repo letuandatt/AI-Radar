@@ -8,6 +8,7 @@ and circuit breaker behavior.
 import json
 import sqlite3
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -301,7 +302,12 @@ class SQLiteKnowledgeStore:
     # Public API
     # ------------------------------------------------------------------
 
-    def save_objects(self, objects: list[KnowledgeObject]) -> SaveResult:
+    def save_objects(
+        self,
+        objects: list[KnowledgeObject],
+        *,
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> SaveResult:
         """Persist KnowledgeObjects with idempotent semantics.
 
         Rules:
@@ -312,7 +318,11 @@ class SQLiteKnowledgeStore:
         self._check_circuit()
 
         try:
-            result = self._save_objects_with_retry(objects)
+            result = (
+                self._save_objects_with_retry(objects, guard)
+                if guard
+                else self._save_objects_with_retry(objects)
+            )
         except sqlite3.OperationalError:
             self._circuit_breaker.record_failure()
             raise
@@ -1493,6 +1503,15 @@ class SQLiteKnowledgeStore:
                 "trends": [json.loads(row[0]) for row in trends],
             }
 
+    @staticmethod
+    def _personal_feedback(conn: sqlite3.Connection) -> bool:
+        return bool(
+            conn.execute("SELECT 1 FROM sqlite_master WHERE name='identity_state'").fetchone()
+            and conn.execute(
+                "SELECT 1 FROM identity_state WHERE activated_at IS NOT NULL"
+            ).fetchone()
+        )
+
     def save_importance_scores(self, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Save atomically using the latest feedback, even if it changed during scoring."""
         self._check_circuit()
@@ -1501,6 +1520,7 @@ class SQLiteKnowledgeStore:
         persisted = []
         with self._op_lock, self._conn_manager.get_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            personal = self._personal_feedback(conn)
             for record in records:
                 identity = record["knowledge_id"]
                 if not conn.execute(
@@ -1515,9 +1535,13 @@ class SQLiteKnowledgeStore:
                     record["computed_at"]
                 ):
                     raise ValueError("Cannot overwrite a newer importance score")
-                feedback = conn.execute(
-                    "SELECT rating FROM user_feedback WHERE knowledge_id = ?", (identity,)
-                ).fetchone()
+                feedback = (
+                    None
+                    if personal
+                    else conn.execute(
+                        "SELECT rating FROM user_feedback WHERE knowledge_id = ?", (identity,)
+                    ).fetchone()
+                )
                 record = self._apply_feedback(record, feedback[0] if feedback else None)
                 conn.execute(
                     """
@@ -1585,6 +1609,8 @@ class SQLiteKnowledgeStore:
         adjusted_importance(0.5, rating)
         with self._op_lock, self._conn_manager.get_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if self._personal_feedback(conn):
+                raise RuntimeError("Account feedback required")
             current = self._read_user_feedback(conn, knowledge_id)
             if current["rating"] == rating:
                 return current
@@ -2021,11 +2047,23 @@ class SQLiteKnowledgeStore:
     @retry_on_transient_error(
         exceptions=(sqlite3.OperationalError,),
     )
-    def _save_objects_with_retry(self, objects: list[KnowledgeObject]) -> SaveResult:
+    def _save_objects_with_retry(
+        self,
+        objects: list[KnowledgeObject],
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> SaveResult:
         """Retry wrapper around the atomic save operation."""
-        return self._save_objects_atomic(objects)
+        return (
+            self._save_objects_atomic(objects, guard)
+            if guard
+            else self._save_objects_atomic(objects)
+        )
 
-    def _save_objects_atomic(self, objects: list[KnowledgeObject]) -> SaveResult:
+    def _save_objects_atomic(
+        self,
+        objects: list[KnowledgeObject],
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> SaveResult:
         """Run save_objects as one serialized transaction."""
         created = 0
         updated = 0
@@ -2035,6 +2073,9 @@ class SQLiteKnowledgeStore:
             conn = self._conn_manager.get_connection()
 
             with conn:
+                if guard:
+                    conn.execute("BEGIN IMMEDIATE")
+                    guard(conn)
                 for obj in objects:
                     existing = self._find_existing_identity(
                         conn=conn,

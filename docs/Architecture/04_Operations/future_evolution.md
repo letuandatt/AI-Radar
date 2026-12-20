@@ -79,7 +79,8 @@ graph TD
 
 Để duy trì sự đơn giản và tập trung vào mục tiêu cốt lõi, AI-Radar sẽ **không** tiến hóa theo các hướng sau, trừ khi có sự thay đổi hoàn toàn về mục tiêu dự án:
 
-1. **Không trở thành nền tảng đa người dùng (Multi-user Platform):** Không xây dựng hệ thống Authentication, Authorization, Role Management hoặc User Dashboard phức tạp.
+1. **Giữ một kho dữ liệu chung.** Từ 0.8.0, web hỗ trợ tài khoản với quyền cố định. Việc triển khai công khai cần kiểm tra TLS, proxy và thư thật theo [hướng dẫn vận hành](../../Accounts.md).
+
 2. **Không trở thành General-purpose Chatbot:** AI-Radar là Knowledge Intelligence System. Nó không được thiết kế để trò chuyện xã giao hoặc thực hiện các tác vụ không liên quan đến kho tri thức AI đã thu thập.
 3. **Không áp dụng kiến trúc phân tán không cần thiết:** Không sử dụng Kubernetes, Service Mesh, hoặc Event Streaming (Kafka) nếu một Docker Container và Cron Job vẫn đáp ứng được nhu cầu.
 4. **Không theo đuổi các biến thể RAG phức tạp một cách mù quáng:** GraphRAG, Agentic RAG, hoặc Multi-hop Retrieval chỉ được xem xét nếu có bằng chứng thực nghiệm rõ ràng cho thấy Naive RAG thất bại hoàn toàn trong việc giải quyết bài toán cụ thể.

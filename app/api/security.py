@@ -5,16 +5,22 @@ import binascii
 import hmac
 
 from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.api.account_boundary import AccountBoundary
 from app.api.config import WebConfig
+from app.api.dependencies import CALLBACKS
 
 
 class SecurityBoundary:
     """Protect all application paths, including docs; callbacks own their credentials."""
 
-    def __init__(self, app: ASGIApp, config: WebConfig) -> None:
+    def __init__(
+        self, app: ASGIApp, config: WebConfig, accounts: AccountBoundary | None = None
+    ) -> None:
+        self.accounts = accounts
         self.app, self.config = app, config
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -24,8 +30,18 @@ class SecurityBoundary:
         headers = dict(scope["headers"])
         path = scope["path"]
         origin = headers.get(b"origin", b"").decode("latin1")
-        callback = path in {"/api/webhook/brevo", "/api/email/unsubscribe"}
-        callback = callback or (path == "/api/webhook/zalo" and scope["method"] == "POST")
+        callback = (scope["method"], path) in CALLBACKS
+        if self.config.auth_mode == "accounts" and not callback:
+            if not self.accounts:
+                await JSONResponse({"detail": "Unavailable"}, 503)(scope, receive, send)
+                return
+            failure = await self.accounts.validate(Request(scope))
+            if failure:
+                await failure(scope, receive, send)
+                return
+        elif path.startswith("/api/v1/auth/") and path != "/api/v1/auth/session":
+            await JSONResponse({"detail": "Accounts disabled"}, 403)(scope, receive, send)
+            return
         # Browsers must present a configured origin (or a true same-origin request).
         host = headers.get(b"host", b"").decode("latin1")
         same_origin = f"{scope['scheme']}://{host}"

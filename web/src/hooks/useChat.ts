@@ -9,6 +9,9 @@ const state = useChatStore.getState;
 const refusal = "I couldn't find enough in the knowledge base to answer that yet.";
 
 function errorText(code: string) {
+  if (code === '429') return 'Daily Ask AI limit reached. Questions reset at 00:00 UTC.';
+  if (code === '403') return 'Your account cannot use Ask AI right now.';
+  if (code === '401' || code === 'access_revoked') return 'Your session ended. Please sign in again.';
   if (code === 'not_found') return 'That story is no longer available.';
   if (code === 'invalid_request') return 'Please check your question and try again.';
   return 'I couldn’t get an answer right now. Please try again.';
@@ -81,7 +84,7 @@ export function useChat() {
       }
     } catch (failure) {
       const status = failure instanceof ApiError ? failure.status : 0;
-      fail(status === 404 ? 'not_found' : [400, 422].includes(status) ? 'invalid_request' : 'unavailable');
+      fail([401, 403, 429].includes(status) ? String(status) : status === 404 ? 'not_found' : [400, 422].includes(status) ? 'invalid_request' : 'unavailable');
     } finally {
       if (active.current === controller) {
         active.current = null;

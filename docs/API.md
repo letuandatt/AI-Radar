@@ -340,3 +340,120 @@ và khả năng chống gửi trùng tại đối tác. Không tự theo redirec
 Dùng `request_validated` để nhận dữ liệu đúng schema cùng mã yêu cầu, mã HTTP,
 số lần thử và thời gian. `request_json` chỉ lấy dữ liệu. Khi POST có trạng thái
 `unknown`, đối soát với đối tác trước khi gửi lại. Không suy ra thất bại từ timeout.
+
+### Accounts (0.8.0)
+
+The browser first reads `GET /api/v1/auth/session`. A 204 selects the legacy
+reader and its existing Basic authentication policy. A 200 selects the account
+reader. Check the viewer, CSRF proof and feature flags before rendering.
+Failures must not open the legacy app. The server checks the HTTP method, route and live session.
+Unknown operations and interactive documentation are blocked.
+Signed webhooks and unsubscribe callbacks retain their separate authentication.
+
+Follow the [installation and recovery runbook](Accounts.md) before enabling accounts.
+
+| Path under /api/v1/auth | Request | Success |
+| --- | --- | --- |
+| GET /session | No parameters | 200 with viewer or null and CSRF proof, 204 in legacy |
+| POST /login | email, password | 200 with rotated cookie and proof |
+| POST /logout | Empty JSON object | 204 for this device |
+| POST /logout-all | Empty JSON object | 204 for all sessions |
+| POST /register | email | 202 with a generic message |
+| POST /verify-email | token, display_name, password | 201, then sign in |
+| POST /forgot-password | email | Generic 202 when recovery is enabled |
+| POST /reset-password | token, new_password | 204, then sign in |
+| POST /reauthenticate | current_password | 200 with fresh cookie and proof |
+
+Every browser POST or PUT requires the exact Origin, application/json and X-CSRF-Token from
+the current session response. Never log cookies or include proof in URLs.
+The guest proof lasts ten minutes. Sessions expire after 30 minutes idle or
+12 hours absolute. Session polling does not extend either deadline.
+On 401 or 403 refresh the session without replaying the POST. Honor Retry-After
+on 429. Reader GET requests also include the proof to detect stale tabs.
+
+Registration is disabled by default. Account mail uses Brevo with tracking
+disabled. Open the fragment link and submit the form to redeem a code once.
+Registration links last 30 minutes and reset links last 15 minutes.
+For a visual preview use `npm --prefix web run dev:mock` and open /login
+directly with fictional inputs. The mock home page remains the demo reader.
+
+#### Access under /api/v1
+
+| Account state | Available operations |
+| --- | --- |
+| Guest | Health, readiness, UI schema, public feed, detail, filters, facets, keyword search, related stories and reviewed editions |
+| User | Guest operations, semantic search, personal feedback, preferences and Ask AI |
+| Admin | User operations, all live sources and saved editions, Manual Add, statistics, monitoring, deliveries, integration controls, account directory and audit |
+
+Admins can only read their own personal feedback and quota. Browser roles do
+not grant permissions to CLI, MCP, email, cron or Zalo.
+
+WEB_PUBLIC_SOURCES defaults to an empty list. Each pair is exact and
+case-sensitive. Allowed types are rss, github and huggingface. To publish a
+single source, set the following values in .env.web and restart the process.
+
+```dotenv
+WEB_PUBLIC_SOURCES=[{"source_type":"rss","source_name":"Example"}]
+WEB_CHAT_DAILY_LIMIT=20
+```
+
+GET /knowledge/facets returns live source pairs. Guests send method "keyword"
+to POST /retrieval/search. Guest related results also require the local BM25
+index. Search and related requests share 30 requests per minute per guest IP
+or 60 per signed-in account. GET /me/quota returns used, limit and reset_at.
+JSON and SSE both consume one question upon admission, including failures or
+disconnections after admission. The counter resets at 00:00 UTC. A zero limit
+disables admission. Existing provider budgets still apply.
+
+#### Offline feedback cutover
+
+Stop web and batch writers. Use an initialized repository copy, bootstrap
+the owner once and confirm SQLITE_PATH. Inspect first even on an empty
+repository. Replace OWNER_UUID with the printed bootstrap ID.
+
+```bash
+python -m scripts.manage_accounts migrate-feedback --owner-id OWNER_UUID --dry-run
+python -m scripts.manage_accounts migrate-feedback --owner-id OWNER_UUID --backup /private/pre-accounts.db
+```
+
+Resolve missing articles or invalid rows first. Choose a new path in a
+private directory outside the repository. The command checks a restored copy
+before changing data. Keep the backup offline. It contains accounts and
+sessions. Migration preserves votes for the owner, removes their effect on
+shared scores and sets identity_state.activated_at. The identity schema
+stays at version 1 with additive tables. Rerunning leaves votes intact.
+Personal feedback requires this cutover. Legacy web startup is blocked
+afterward. A restore loses subsequent changes. Stop writers, verify the
+restored copy separately and invalidate restored sessions before restarting.
+
+#### Local digest approval
+
+```bash
+python -m scripts.manage_accounts review-digest --date YYYY-MM-DD --admin-id ADMIN_UUID
+```
+
+Check the entire preview in a private terminal, including summaries, free
+text, evidence and links. Type APPROVE only for a public edition. The CLI
+rechecks the snapshot and active Admin before saving approval. Reads verify
+evidence, source access and the fingerprint. Missing evidence, unsafe citation
+links or incomplete aggregate provenance prevent publication. Historical
+trend and pattern samples cannot establish full membership. Unapproved
+editions stay internal. Review and archive reads never trigger generation
+or delivery. Accounts remain loopback-only.
+
+#### Account operations under /api/v1
+
+| Method and path | Access and behavior |
+| --- | --- |
+| GET, PUT /me/profile | Own verified address and name. Only display_name is writable |
+| PUT /me/password | current_password and new_password. Ends all sessions |
+| GET, PUT /me/notifications | Own email_digest consent and effective status |
+| GET /admin/accounts | Admin only. Masked address, role, status and cursor pagination |
+| PUT /admin/accounts/{account_id}/role | Admin only. user or admin |
+| PUT /admin/accounts/{account_id}/status | Admin only. active or disabled |
+| POST /admin/accounts/{account_id}/revoke-sessions | Admin only. Empty JSON object |
+| GET /admin/security-events | Admin only. Filter by UTC day, action, outcome and cursor |
+
+Directory writes require a session authenticated within five minutes and revoke
+the target's sessions and pending reset codes. Self-demotion and self-disable
+return 409. Security history is pruned in batches after 90 days.

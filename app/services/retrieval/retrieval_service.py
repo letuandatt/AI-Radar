@@ -68,6 +68,10 @@ class RetrievalService:
     # Main Search Method
     # ------------------------------------------------------------------
 
+    @property
+    def keyword_ready(self) -> bool:
+        return self._bm25_index is not None and self._bm25_index.document_count > 0
+
     def search(
         self,
         query: str,
@@ -151,6 +155,8 @@ class RetrievalService:
         self,
         knowledge_id: str,
         top_k: int = 5,
+        *,
+        candidate_ids: frozenset[str] | None = None,
     ) -> RetrievalResponse:
         """Get items related to a specific knowledge object.
 
@@ -169,6 +175,8 @@ class RetrievalService:
         start_time = time.perf_counter()
 
         try:
+            if candidate_ids == frozenset():
+                return RetrievalResponse(query=f"related_to:{knowledge_id}", method="vector")
             # Get the item from SQLite
             item = self._sqlite_store.get_by_id(knowledge_id)
             if item is None:
@@ -187,10 +195,16 @@ class RetrievalService:
             raw_results = self._vector_search.search_by_vector(
                 vector=vector,
                 top_k=top_k + 1,
+                candidate_ids=candidate_ids,
             )
 
             # Exclude the original item
-            filtered_results = [r for r in raw_results if r.knowledge_id != knowledge_id][:top_k]
+            filtered_results = [
+                r
+                for r in raw_results
+                if r.knowledge_id != knowledge_id
+                and (candidate_ids is None or r.knowledge_id in candidate_ids)
+            ][:top_k]
 
             # Enrich results
             enriched_results = self._enrich_results(filtered_results, RetrievalMethod.VECTOR.value)

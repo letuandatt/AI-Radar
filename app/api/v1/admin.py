@@ -8,6 +8,7 @@ from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Stri
 from pydantic_settings import SettingsError
 
 from app.api.config import WebConfig
+from app.api.dependencies import principal, write_guard
 from app.api.v1.llm import _integer_days
 from app.api.v1.routes import services
 from app.config.settings import Settings
@@ -47,7 +48,15 @@ class IntegrationConfig(BaseModel):
                 mail = EmailConfig()
                 mail.check_delivery()
                 email_ready = (
-                    web.enabled and urlsplit(mail.public_base_url).hostname in web.allowed_hosts
+                    web.enabled
+                    and urlsplit(mail.public_base_url).hostname in web.allowed_hosts
+                    and (
+                        web.auth_mode != "accounts"
+                        or (
+                            settings.digest_enabled
+                            and mail.public_base_url.rstrip("/") == web.public_origin
+                        )
+                    )
                 )
             except (ValueError, SettingsError, OSError):
                 pass
@@ -93,6 +102,13 @@ def activity(
     return [ActivityBucket.model_validate(row) for row in read(days)]
 
 
+def can_edit(request: Request) -> bool:
+    actor = principal(request)
+    return (
+        "integrations.write" in actor.permissions if actor else bool(request.app.state.admin_writes)
+    )
+
+
 @router.get("/integrations", operation_id="getAdminIntegrations")
 def integrations(request: Request) -> IntegrationState:
     bound = services(request)
@@ -106,7 +122,7 @@ def integrations(request: Request) -> IntegrationState:
         **cfg.model_dump(),
         enabled_channels=enabled,
         paused_channels=[name for name in enabled if name in paused],
-        can_edit=bool(request.app.state.admin_writes and store),
+        can_edit=bool(can_edit(request) and store),
         history_available=store is not None,
         zalo_webhook=bound.zalo is not None,
         manual_add=bound.manual_add is not None,
@@ -120,7 +136,7 @@ def set_channel_pause(
     """Limit future notification jobs without modifying credentials or the deployment allowlist."""
     # SecurityBoundary checks Basic credentials and allowed browser origins first.
     if (
-        not request.app.state.admin_writes
+        not can_edit(request)
         or not request.headers.get("origin")
         or request.headers.get("content-type", "").split(";")[0].strip().lower()
         != "application/json"
@@ -131,5 +147,27 @@ def set_channel_pause(
         raise HTTPException(503, "Configuration unavailable")
     if channel not in bound.notifications.policy.enabled_channels:
         raise HTTPException(409, "Channel disabled by operator")
-    bound.notifications.set_paused(channel, change.paused)
+    guard = write_guard(request, "integrations.write")
+    actor = principal(request)
+
+    def authorize_change(db):
+        if guard and actor:
+            guard(db)
+            old = bool(
+                db.execute(
+                    "SELECT 1 FROM notification_pauses WHERE channel=?", (channel,)
+                ).fetchone()
+            )
+            if old != change.paused:
+                request.app.state.identity.audit(
+                    db,
+                    int(request.app.state.accounts.sessions.clock()),
+                    "channel_" + channel,
+                    actor.account_id,
+                    change=("enabled", "paused") if change.paused else ("paused", "enabled"),
+                )
+
+    bound.notifications.set_paused(
+        channel, change.paused, guard=authorize_change if guard else None
+    )
     return integrations(request)

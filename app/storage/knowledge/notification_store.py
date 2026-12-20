@@ -2,7 +2,7 @@
 
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -53,11 +53,19 @@ class NotificationStatusStore:
         with self.connection() as conn:
             return {row[0] for row in conn.execute("SELECT channel FROM notification_pauses")}
 
-    def set_paused(self, channel: ChannelName, paused: bool) -> None:
+    def set_paused(
+        self,
+        channel: ChannelName,
+        paused: bool,
+        *,
+        guard: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> None:
         """A pause can only narrow the channels explicitly selected by the operator."""
         if channel not in self.policy.enabled_channels:
             raise ValueError("Channel disabled")
         with self.connection(write=True) as conn:
+            if guard:
+                guard(conn)
             if paused:
                 conn.execute("INSERT OR IGNORE INTO notification_pauses VALUES (?)", (channel,))
             else:

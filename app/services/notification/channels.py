@@ -125,7 +125,9 @@ class EmailNotificationChannel:
             )
         store = self.subscribers.store
         try:
-            claim = store.claim(message.digest_id, recipient, digest_date=message.digest_date)
+            claim = store.claim(
+                message.digest_id, recipient, digest_date=message.digest_date, message=message
+            )
         except sqlite3.Error:
             return outcome(
                 message,

@@ -120,3 +120,10 @@ graph TD
 ## Kết luận
 
 Chiến lược cấu hình của AI-Radar được thiết kế để tối ưu hóa sự đơn giản và an toàn. Bằng việc sử dụng Environment Variables cho các thông tin động/nhạy cảm và source code cho các hằng số tĩnh, hệ thống duy trì được tính linh hoạt khi triển khai (Portability) trong khi vẫn giữ cho mã nguồn sạch sẽ, dễ kiểm thử và dễ dàng thay thế hạ tầng.
+
+## Identity and access
+
+The API and SQLite writers share SQLITE_PATH. The API selects legacy or accounts
+at startup. The browser discovers that mode through the session endpoint.
+A loopback listener accepts a trusted proxy only with an explicit public HTTPS
+origin in accounts mode. See [operational steps](../../Accounts.md).
