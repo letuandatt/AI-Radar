@@ -132,7 +132,12 @@ def credentials(env):
         keys.append("GROQ_API_KEY")
     if env["EMBEDDING_PROVIDER"] == "cohere":
         keys.append("COHERE_API_KEY")
-    require("COHERE_API_KEY" in env and len({env[k] for k in keys}) == len(keys), "credentials")
+    require(
+        "COHERE_API_KEY" in env
+        and all(k in env for k in keys)
+        and len({env[k] for k in keys}) == len(keys),
+        "credentials",
+    )
     for key in keys:
         value = env[key]
         require(
