@@ -7,7 +7,9 @@ import secrets
 import shutil
 import ssl
 import subprocess
+import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -225,6 +227,50 @@ def test_rehearsal(tmp_path, monkeypatch):
     check = ["exec", "-T", "app", "python", "-m", "scripts.verify_deployment", "--internal"]
     ca = ssl.create_default_context(cafile=str(tmp_path / ".deploy/web-ca.crt"))
 
+    manifest["local_images"] = {
+        name: subprocess.check_output(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", image], text=True
+        ).strip()
+        for name, image in images.items()
+    }
+    (tmp_path / ".deploy/release.json").write_text(json.dumps(manifest))
+
+    def verifier(expected):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "scripts.verify_deployment",
+                "--base-url",
+                ORIGIN,
+                "--compose",
+                "--metrics",
+                "--json",
+                "--rehearsal-project",
+                project,
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            timeout=65,
+            env=dict(os.environ, PYTHONPATH=str(ROOT), RADAR_STAGING_ORIGIN=ORIGIN),
+        )
+        report = json.loads(result.stdout)
+        assert result.returncode == expected, report
+        assert report["ok"] == (expected == 0)
+        if expected == 0:
+            assert report["checks"]["metrics"]
+
+    def await_state(client, expected):
+        end = time.monotonic() + 25
+        while time.monotonic() < end:
+            response = client.get(API + "/ready")
+            assert client.get(API + "/health").json() == {"status": "ok"}
+            if response.json() == {"status": expected}:
+                assert response.status_code == (503 if expected == "unavailable" else 200)
+                return datetime.now(UTC).isoformat()
+            time.sleep(0.3)
+        pytest.fail("readiness transition timed out: " + expected)
+
     def start():
         dc("up", "-d", "--wait", "--wait-timeout", "90", "app", "proxy")
         with httpx.Client(
@@ -254,11 +300,51 @@ def test_rehearsal(tmp_path, monkeypatch):
             base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
         ) as c:
             identities(c, monkeypatch)
-        dc("stop", "qdrant")
-        assert dc(*check, ok=False).returncode != 0
-        dc("start", "qdrant")
-        dc("exec", "-T", "app", "python", "/opt/radar/probe.py", "wait")
-        dc(*check)
+        verifier(0)
+        with httpx.Client(
+            base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
+        ) as c:
+            failure = datetime.now(UTC).isoformat()
+            dc("stop", "qdrant")
+            detected = await_state(c, "unavailable")
+            verifier(1)
+            restarting = datetime.now(UTC).isoformat()
+            dc("start", "qdrant")
+            recovered = await_state(c, "ready")
+            print("S34 readiness", failure, detected, restarting, recovered)
+            verifier(0)
+            dc(
+                "exec",
+                "-T",
+                "app",
+                "python",
+                "-c",
+                "import os;os.unlink(os.environ['BM25_INDEX_PATH'])",
+            )
+            await_state(c, "degraded")
+            assert c.get("/").status_code == 200
+            token = c.get(API + "/auth/session").json()["csrf_token"]
+            assert (
+                c.post(
+                    API + "/retrieval/search",
+                    headers={"X-CSRF-Token": token},
+                    json={"query": "container", "method": "keyword"},
+                ).status_code
+                == 503
+            )
+        dc("stop", "proxy", "app")
+        start()
+        verifier(0)
+        with httpx.Client(
+            base_url=ORIGIN, verify=ca, trust_env=False, headers={"Origin": ORIGIN}
+        ) as c:
+            token = c.get(API + "/auth/session").json()["csrf_token"]
+            assert c.post(
+                API + "/retrieval/search",
+                headers={"X-CSRF-Token": token},
+                json={"query": "container", "method": "keyword"},
+            ).json()["results"]
+        print("S34 BM25 degraded, rebuilt and verified")
         dc("stop", "proxy", "app")
         backup = dc(
             *run, "app", "-m", "scripts.backup", "--capture", data=json.dumps(manifest).encode()

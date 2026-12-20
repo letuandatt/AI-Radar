@@ -219,4 +219,4 @@ RADAR_TEST_USER_PASSWORD, RADAR_TEST_ADMIN_EMAIL and RADAR_TEST_ADMIN_PASSWORD
 through a private process environment. Set RADAR_TEST_QUERY to a term present
 in the approved corpus and add --synthetic. These tests create sessions and
 consume search counters. Add --chat only with explicit permission for one
-charged streaming question. --metrics is reserved for T279.
+charged streaming question. --metrics requires an explicit staging origin and disposable Admin credentials.
