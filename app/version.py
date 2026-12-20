@@ -1,3 +1,3 @@
 """Software version shared by the API and operator checks."""
 
-VERSION = "0.8.0"
+VERSION = "1.0.0"

@@ -38,7 +38,7 @@ def test_committed_schema_matches_app():
 
 def test_chat_schema_exposes_json_and_event_stream_without_runtime_dependencies():
     schema = create_app(config=WebConfig(_env_file=None)).openapi()
-    assert schema["info"]["version"] == "0.8.0"
+    assert schema["info"]["version"] == "1.0.0"
     post = schema["paths"]["/api/v1/chat/query"]["post"]
     assert post["operationId"] == "chatQuery"
     body = post["requestBody"]["content"]["application/json"]

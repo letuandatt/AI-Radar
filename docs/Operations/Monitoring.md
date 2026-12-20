@@ -103,3 +103,33 @@ streamed chat using a delayed synthetic Ollama service. The three stats
 samples are spot readings. The delay and provider token values are fixtures.
 They are unsuitable for sizing a production LLM, estimating daily data growth
 or predicting cloud costs.
+
+### Candidate evidence
+
+On the approved host, run one sample first. Omit --hours for a single read.
+Keep output in a private directory outside the checkout. This command reads
+the existing app, proxy and Qdrant containers, verifies revision and pinned
+images on every sample, and probes public health and readiness. It makes no
+account, model or delivery requests. Allow 24 hours plus the last sample.
+
+```bash
+umask 077
+python -m scripts.observe_release --manifest .deploy/release.json --base-url "$HTTPS_ORIGIN" --hours 24 > "$PRIVATE_REPORT_DIR/window.jsonl"
+```
+
+Review minutes 0 through 1440 and UTC bounds. A nonzero exit or missing
+samples require investigation. Restart the window when the candidate changes.
+Keep incident drills separate. Correlate actual scheduled jobs, profile
+changes, 5xx, rate limiting, token counters and backup timings with protected
+Admin snapshots. Tag restart boundaries and never extrapolate daily growth
+from CI. Record sample counts with latency percentiles and any missing data.
+
+| Deployment choice | Measure before selecting |
+|---|---|
+| One VM with private volumes | Native idle and peak RAM, CPU, image sizes, disk growth, backup egress and HTTPS restart time |
+| Separate static frontend and backend | Same-origin proxy, session and CSRF, SSR-free deep links, tunnel traffic and latency |
+| Independent backup storage | Seven daily and four weekly points, transfer cost, verified restoration time and data at risk |
+
+Evaluate against the zero monthly spend goal only after recording real
+consumption and dated provider prices. CI fixtures cannot justify a machine
+size or monthly cost. The Netlify sample remains separate.
