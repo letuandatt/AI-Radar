@@ -1,43 +1,12 @@
-# Operations View
+# Vận hành
 
-Operations View mô tả các khía cạnh liên quan đến việc vận hành, cấu hình và phát triển AI-Radar sau khi hệ thống được triển khai.
+Phần này giải thích quan hệ giữa cấu hình, hạ tầng và hành vi khi gặp lỗi. Thao tác trực tiếp trên host có trong [runbook](../../Operations/Runbook.md).
 
-View này không mô tả nghiệp vụ mà tập trung vào các mối quan tâm ở mức vận hành (Operational Concerns).
+- [Cấu hình theo môi trường](configuration.md)
+- [Topology triển khai](deployment_view.md)
+- [Nhật ký và số đo](logging.md)
+- [Xử lý lỗi theo phạm vi](error_handling.md)
+- [Giới hạn tải và đo sức chứa](scalability.md)
+- [Đánh giá thay đổi kiến trúc](future_evolution.md)
 
----
-
-# Documents
-
-| Document | Description |
-|-----------|-------------|
-| `configuration.md` | Chiến lược quản lý cấu hình của hệ thống. |
-| `error_handling.md` | Chiến lược xử lý lỗi và phục hồi. |
-| `logging.md` | Chiến lược ghi log và quan sát hệ thống. |
-| `deployment_view.md` | Góc nhìn triển khai và môi trường vận hành. |
-| `scalability.md` | Khả năng mở rộng và giới hạn của kiến trúc. |
-| `future_evolution.md` | Định hướng phát triển kiến trúc trong tương lai. |
-
----
-
-# Reading Order
-
-```text
-Configuration
-      │
-      ▼
-Error Handling
-      │
-      ▼
-Logging
-      │
-      ▼
-Deployment
-      │
-      ▼
-Scalability
-      │
-      ▼
-Future Evolution
-```
-
-Operations View là View cuối cùng của bộ tài liệu Architecture.
+[Kiến trúc](../README.md) · [Trung tâm tài liệu](../../README.md)

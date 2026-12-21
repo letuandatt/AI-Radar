@@ -1,74 +1,25 @@
-# 3. Project Scope
+# 03 · Phạm vi
 
-## 3.1 In Scope
+## Theo cách chạy
 
-Phiên bản đầu tiên của AI-Radar sẽ bao gồm các chức năng sau.
+| Khả năng | Mock | Native | Docker local | HTTPS được kiểm tra |
+| --- | --- | --- | --- | --- |
+| Dữ liệu | Fixture trình duyệt | SQLite của host | Volume theo project | Volume riêng từng môi trường |
+| Web | Vite 5173 | Vite 5173 và API 8000 | Proxy 8080 | Proxy 443 trên loopback |
+| Danh tính | Mô phỏng khi vào trang xác thực | Legacy mặc định hoặc accounts | Accounts | Accounts qua trusted proxy |
+| Thu thập theo lịch | Không | Mặc định bật | Theo settings, mặc định bật | Ví dụ tắt, validator cho phép bật lịch |
+| Đăng ký và gửi | Giả lập | Có điều kiện, mặc định đóng đăng ký | Tắt bằng Compose | Validator bắt buộc tắt |
+| MCP | Không | Tiến trình độc lập, opt-in | Tắt | Tắt |
 
-### Knowledge Collection
+Cấu hình HTTPS có danh sách biến được phép. [Validator](../../scripts/validate_deployment.py) không nhận các biến khai báo danh sách nguồn thu thập tùy ý. Bật lịch riêng lẻ không chứng minh có dữ liệu đầu vào. Phải xác minh tập nguồn thực sự được nạp và kết quả từng lượt chạy.
 
-Thu thập dữ liệu định kỳ từ nhiều nguồn.
+## Nghiệp vụ đã có
 
-Ví dụ:
+- Thu thập RSS, GitHub, Hugging Face. Có khám phá GitHub và Hugging Face tùy chọn. Admin có thể thêm URL công khai khi cấu hình Groq.
+- Làm sạch, chuẩn hóa, lọc, trích xuất, lưu và tra cứu. Phân tích nội dung, nhóm đa nguồn, mẫu, xu hướng, tầm quan trọng và tổng hợp có các dịch vụ riêng.
+- Web đọc tin, tìm kiếm, chat kèm trích dẫn, feedback, bản tin đã lưu, hồ sơ và quản trị.
+- Xuất dữ liệu có giới hạn qua MCP. Có adapter Brevo, webhook Zalo OA và kênh log. [Điều kiện từng tích hợp](09_External_Integrations.md).
 
-* Hugging Face
-* Hacker News
-* GitHub Trending
-* RSS AI Blogs
-* Papers With Code
+## Giới hạn
 
----
-
-### Knowledge Processing
-
-Mỗi bài viết sẽ được:
-
-* chuẩn hóa,
-* loại bỏ dữ liệu dư thừa,
-* tóm tắt,
-* phân loại chủ đề,
-* trích xuất từ khóa,
-* đánh giá mức độ quan trọng.
-
-Kết quả cuối cùng là một Knowledge Object.
-
----
-
-### Knowledge Storage
-
-Knowledge Object sẽ được embedding và lưu trong Qdrant.
-
-Hệ thống không lưu vector của bài báo gốc.
-
-Thay vào đó lưu vector của Knowledge Object đã được AI chuẩn hóa.
-
-Điều này giúp:
-
-* giảm kích thước dữ liệu,
-* tăng chất lượng retrieval,
-* giảm token khi RAG.
-
----
-
-### Daily Intelligence
-
-Mỗi ngày lúc 06:00 sáng, hệ thống tự động:
-
-* cập nhật dữ liệu mới,
-* xây dựng Daily Digest,
-* gửi bản tin tới Zalo.
-
----
-
-### Semantic Question Answering
-
-Người dùng có thể đặt câu hỏi.
-
-Ví dụ:
-
-* OCR framework mới nhất?
-* LangGraph Memory là gì?
-* Có gì mới về MCP?
-
-Hệ thống sẽ sử dụng RAG để trả lời.
-
----
+Mỗi môi trường dùng một máy với một chủ lịch. Chưa có triển khai nhiều replica, tự động chuyển vùng khi lỗi, kênh gửi đã được duyệt trên môi trường thật hay cam kết thời gian phục hồi. Kiểm thử staging và phát hành có tiêu chí riêng. [Các giới hạn khác](14_Limitations.md).

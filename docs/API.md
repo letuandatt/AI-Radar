@@ -1,139 +1,124 @@
-# Tài liệu API AI-Radar
+# API AI-Radar
 
-## 1. Giới thiệu
-AI-Radar là một hệ thống Knowledge Intelligence được thiết kế để tự động thu thập, xử lý và truy xuất tri thức liên quan đến AI. Tài liệu này mô tả các interface mà AI-Radar cung cấp để tương tác với hệ thống, bao gồm Web API, Internal API và Webhook.
+Phiên bản ứng dụng **1.0.0** giữ tiền tố HTTP **`/api/v1`**. [OpenAPI trong repo](../web/openapi.json) mô tả kiểu dữ liệu. [Chính sách quyền](../app/services/identity/policy.py) và [kiểm tra phiên](../app/api/account_boundary.py) bổ sung các giới hạn khi chạy. Các callback và MCP có ranh giới xác thực riêng.
 
-**Phạm vi**
+[Danh mục](#danh-mục-http) · [Phiên và tài khoản](#phiên-và-tài-khoản) · [Chat](#hỏi-đáp-theo-nguồn) · [Admin](#admin-dashboard) · [Webhooks](#webhooks) · [MCP](#mcp-chỉ-đọc)
 
-- **Web API** phục vụ giao diện đọc tin và hỏi đáp trên cùng origin tại `/api/v1`.
-- **Internal/Admin API:** Được sử dụng bởi bộ lập lịch (ví dụ: GitHub Actions) hoặc quản trị viên để kích hoạt các quy trình nền.
-- **External Webhook:** Được sử dụng bởi Zalo Official Account (OA) để nhận tin nhắn từ người dùng và gửi thông báo.
+## Kết nối từ trình duyệt
 
-**Mối quan hệ với các tài liệu khác:**
-- SDD mô tả yêu cầu và chức năng của hệ thống.
-- Architecture mô tả cấu trúc và cách tổ chức hệ thống.
-- Decision Log giải thích các quyết định thiết kế.
-- API mô tả các interface được cung cấp bởi AI-Radar để tương tác với hệ thống.
+| Cách chạy | Origin dùng cho cả web và API |
+| --- | --- |
+| Native qua Vite | `http://127.0.0.1:5173` chuyển tiếp `/api/` tới port 8000, giữ Host |
+| Docker local | `http://127.0.0.1:8080` theo mặc định |
+| Staging riêng | Chính xác `WEB_PUBLIC_ORIGIN` qua proxy HTTPS |
 
-Web UI gọi trực tiếp API của AI-Radar. Các endpoint này dành cho người dùng của bản triển khai và chưa có cam kết API công khai cho bên thứ ba.
+Mỗi URL dưới đây tính từ origin của trình duyệt. Giữ cookie cùng origin, dùng UTF-8 và giới hạn thân yêu cầu 65.536 byte. Chế độ legacy có thể yêu cầu HTTP Basic. Trong accounts, API kiểm tra phiên và quyền từng route. Mở file OpenAPI trong repo để xem hợp đồng khi tài liệu tương tác bị chặn. Chỉ bật `WEB_DOCS_ENABLED` cho môi trường legacy phát triển nếu cần.
 
-## 2. Base URL & Môi trường
-Base URL phụ thuộc vào môi trường triển khai.
+### Kiểm tra nhanh bằng PowerShell
 
-Ví dụ:
-
-- Local Development
-- Production
-
-Giá trị cụ thể được xác định bởi cấu hình triển khai.
-
-Tất cả các endpoint đều tương đối so với Base URL này.
-
-## 3. Xác thực & Bảo mật
-
-### Web API
-
-Trình duyệt gửi thông tin xác thực cùng origin. Khi cấu hình `WEB_USERNAME` và `WEB_PASSWORD`, máy chủ yêu cầu HTTP Basic. Khi mở dịch vụ ra ngoài loopback, cần bật xác thực và HTTPS. Máy chủ kiểm tra host, origin và giới hạn thân yêu cầu ở 65.536 byte. Khóa của nhà cung cấp LLM chỉ nằm ở backend.
-
-### Xác thực Internal API
-- **Header:** `X-API-Key`
-- **Giá trị:** API Key được cấu hình trong môi trường triển khai.
-- **Cách dùng:** Áp dụng cho endpoint quản trị có yêu cầu API Key. Web Chat không yêu cầu header này.
-
-### Bảo mật Webhook
-
-Zalo OA gửi đúng một header `X-ZEvent-Signature` dạng `mac=<hex>`. Máy chủ tính SHA-256 từ app ID đã cấu hình, body gốc, timestamp gốc và OA secret key theo thứ tự này rồi so sánh trong thời gian hằng.
-
-## 4. Quy ước chung
-- **HTTP Methods:** Chủ yếu là `POST` để kích hoạt hành động và nhận webhooks. `GET` cho kiểm tra sức khỏe hệ thống.
-- **Content-Type:** `application/json` cho thân yêu cầu và phản hồi JSON. Web Chat hỗ trợ thêm `text/event-stream` cho phản hồi.
-- **Encoding:** UTF-8.
-- **Quy ước đặt tên:** Tất cả các trường JSON sử dụng `snake_case`.
-
-## 5. Định dạng Phản hồi Chuẩn
-
-Web Chat trả trực tiếp dữ liệu ở mục 7.3, không bọc trong trường `data`.
-
-### Phản hồi Thành công
-```json
-{
-  "status": "success",
-  "data": {
-    // Payload cụ thể cho từng endpoint
-  },
-  "timestamp": "<ISO8601 Timestamp>"
-}
+```powershell
+$base = 'http://127.0.0.1:5173'
+Invoke-RestMethod "$base/api/v1/health"
+Invoke-RestMethod "$base/api/v1/ready"
+Invoke-RestMethod "$base/api/v1/knowledge?limit=5"
 ```
 
-### Phản hồi Lỗi
-```json
-{
-  "status": "error",
-  "code": "ERROR_CODE",
-  "message": "Mô tả lỗi dễ hiểu cho con người",
-  "timestamp": "<ISO8601 Timestamp>"
-}
+Các lệnh trên giả định không có Basic. Health trả `{"status":"ok"}`. Ready trả `ready` hoặc `degraded` với HTTP 200, `unavailable` với 503. Khi nghiệm thu chỉ chấp nhận `ready`. Nếu cần cập nhật dữ liệu, dùng [CLI và lịch thu thập](Architecture/03_Runtime/knowledge_update_pipeline.md). API web chỉ nhận một URL qua Manual Add.
+
+## Danh mục HTTP
+
+Mỗi dòng là một phương thức trong bản xuất OpenAPI. Cột quyền ghi vai trò tối thiểu ở chế độ accounts. User kế thừa Guest, Admin kế thừa User. **Phiên** chỉ các thao tác khởi tạo hoặc thay đổi phiên, vẫn chịu kiểm tra CSRF với POST và giới hạn riêng. Cột đầu vào liệt kê query hoặc tên model JSON. Tham số trong ngoặc nhọn được thay bằng giá trị thật trên đường dẫn.
+
+| Phương thức và đường dẫn | Quyền | Query hoặc body | Kết quả thành công |
+| --- | --- | --- | --- |
+| `POST /api/v1/auth/forgot-password` | Phiên | Address | object |
+| `POST /api/v1/auth/login` | Phiên | Login | SessionView |
+| `POST /api/v1/auth/logout` | Phiên | Empty | 204 |
+| `POST /api/v1/auth/register` | Phiên | Address | object |
+| `POST /api/v1/auth/reset-password` | Phiên | Reset | 204 |
+| `GET /api/v1/auth/session` | Phiên | — | SessionView / 204 |
+| `POST /api/v1/auth/verify-email` | Phiên | Verify | object |
+| `GET /api/v1/digest` | Guest | `date` | DigestView |
+| `GET /api/v1/digest/history` | Guest | `limit` | string[] |
+| `GET /api/v1/digest/latest` | Guest | — | DigestView |
+| `GET /api/v1/health` | Guest | — | Status |
+| `GET /api/v1/knowledge` | Guest | `source_types`, `source_names`, `topics`, `published_after`, `published_before`, `sort_field`, `sort_direction`, `limit`, `offset` | BrowsePage |
+| `GET /api/v1/knowledge/facets` | Guest | — | SourceFacet[] |
+| `POST /api/v1/knowledge/search` | Guest | BrowseQuery | BrowsePage |
+| `GET /api/v1/knowledge/{item_id}` | Guest | — | BrowseDetail |
+| `GET /api/v1/knowledge/{item_id}/related` | Guest | `top_k` | RetrievalResponse |
+| `GET /api/v1/ready` | Guest | — | PublicReadiness |
+| `POST /api/v1/retrieval/search` | Guest | SearchRequest | RetrievalResponse |
+| `GET /api/v1/schema/{kind}` | Guest | — | UISchema |
+| `POST /api/v1/auth/logout-all` | User | Empty | 204 |
+| `POST /api/v1/auth/reauthenticate` | User | Confirmation | SessionView |
+| `POST /api/v1/chat/query` | User | ChatQueryRequest | ChatResponse / SSE |
+| `GET /api/v1/feedback/preferences` | User | — | UserPreferences |
+| `GET /api/v1/knowledge/{item_id}/feedback` | User | — | UserFeedback |
+| `PUT /api/v1/knowledge/{item_id}/feedback` | User | FeedbackRequest | UserFeedback |
+| `GET /api/v1/me/notifications` | User | — | DeliveryState |
+| `PUT /api/v1/me/notifications` | User | Preference | DeliveryState |
+| `PUT /api/v1/me/password` | User | PasswordChange | 204 |
+| `GET /api/v1/me/profile` | User | — | Profile |
+| `PUT /api/v1/me/profile` | User | Rename | Profile |
+| `GET /api/v1/me/quota` | User | — | Quota |
+| `GET /api/v1/admin/accounts` | Admin | `role`, `status`, `cursor`, `limit` | Directory |
+| `POST /api/v1/admin/accounts/{account_id}/revoke-sessions` | Admin | Empty | DirectoryEntry |
+| `PUT /api/v1/admin/accounts/{account_id}/role` | Admin | RoleChange | DirectoryEntry |
+| `PUT /api/v1/admin/accounts/{account_id}/status` | Admin | StatusChange | DirectoryEntry |
+| `GET /api/v1/admin/activity` | Admin | `days` | ActivityBucket[] |
+| `GET /api/v1/admin/integrations` | Admin | — | IntegrationState |
+| `PUT /api/v1/admin/integrations/{channel}` | Admin | ChannelPause | IntegrationState |
+| `GET /api/v1/admin/readiness` | Admin | — | ReadinessReport |
+| `GET /api/v1/admin/security-events` | Admin | `day`, `action`, `outcome`, `cursor`, `limit` | History |
+| `POST /api/v1/knowledge` | Admin | ManualAddRequest | ManualAddResult |
+| `GET /api/v1/llm/status` | Admin | — | LLMStatus |
+| `GET /api/v1/llm/usage` | Admin | `days` | LLMUsageSummary |
+| `GET /api/v1/metrics` | Admin | — | MetricsView |
+| `GET /api/v1/notifications` | Admin | `kind`, `channel`, `status`, `date`, `digest_date`, `limit` | NotificationDeliveryView[] |
+| `GET /api/v1/notifications/{delivery_id}` | Admin | — | NotificationDeliveryView |
+| `GET /api/v1/source-health` | Admin | — | SourceHealth[] |
+| `GET /api/v1/statistics` | Admin | — | RepositoryStatistics |
+
+### Đọc và tìm kiếm
+
+- `GET /api/v1/knowledge` hỗ trợ phân trang. `POST /api/v1/knowledge/search` lọc theo `BrowseQuery`. Facets phản ánh các nguồn còn bài trong phạm vi đọc. Schema giao diện nhận `table`, `filter` hoặc `detail`.
+- `POST /api/v1/retrieval/search` xếp hạng theo `keyword`, `vector` hoặc `hybrid`. Mặc định hybrid nên Guest phải chỉ rõ keyword. `top_k` mặc định 10, cho phép 1–50. `filters` chỉ nhận `source_types`, `source_names`, `topics`, `published_after` và `published_before`. Không truyền phân trang hoặc sắp xếp vào đây. `total_matches` đếm kết quả trả về.
+- `GET /api/v1/digest?date=YYYY-MM-DD` dùng ngày UTC. History trả tối đa 366 ngày, mặc định 30, mới nhất trước. Guest và User chỉ thấy bản đã duyệt còn đủ bằng chứng. Latest có thể trả 404 dù Admin thấy một bản lưu.
+- Feedback nhận `{"rating":"useful"}`, `{"rating":"not_useful"}` hoặc `{"rating":null}` để xóa lựa chọn. Gửi cùng giá trị không đảo trạng thái.
+- Manual Add nhận `url` công khai và `title` tùy chọn. Kiểm tra riêng `status`, `indexing`, `analysis`, `importance` và `content_truncated`. Một bài có thể đã lưu nhưng chưa lập chỉ mục đầy đủ. Nguồn `manual` chỉ Admin thấy trong accounts. Thiếu cấu hình Groq trả 503.
+
+Ví dụ tìm kiếm Guest trong console của trang accounts, sau khi trang đã mở
+
+```javascript
+const session = await fetch('/api/v1/auth/session', { cache: 'no-store' })
+if (session.status !== 200) throw new Error('Accounts session required')
+const { csrf_token } = await session.json()
+const result = await fetch('/api/v1/retrieval/search', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf_token },
+  body: JSON.stringify({ query: 'RAG', method: 'keyword', top_k: 5 })
+})
+if (!result.ok) throw new Error(String(result.status))
+const matches = await result.json()
 ```
 
-## 6. Xử lý Lỗi
-Hệ thống sử dụng các mã trạng thái HTTP chuẩn kết hợp với mã lỗi tùy chỉnh trong phần thân phản hồi.
+### Xử lý lỗi
 
-| HTTP Status | Custom Code | Mô tả | Hành động khuyến nghị |
-| :--- | :--- | :--- | :--- |
-| 400 | `INVALID_PAYLOAD` | Phần thân yêu cầu bị sai định dạng hoặc thiếu trường bắt buộc. | Kiểm tra lại định dạng yêu cầu. |
-| 401 | `UNAUTHORIZED` | Thiếu hoặc sai `X-API-Key` / Chữ ký Webhook. | Xác minh lại thông tin xác thực. |
-| 403 | `FORBIDDEN` | Truy cập bị từ chối cho vai trò/ngữ cảnh hiện tại. | Liên hệ quản trị viên. |
-| 500 | `INTERNAL_ERROR` | Lỗi máy chủ không mong đợi. | Thử lại sau; kiểm tra log nếu lỗi kéo dài. |
-| 503 | `SERVICE_UNAVAILABLE` | Dịch vụ cốt lõi (Qdrant/Groq) ngừng hoạt động. | Chờ dịch vụ phục hồi. |
+Phản hồi thành công trả trực tiếp object hoặc danh sách theo từng route. Một số thao tác trả 204 và không có body. Đọc HTTP status trước khi giải mã. Lỗi web thường có `detail`. Proxy và callback có thể dùng định dạng khác.
 
-## 7. API Endpoints
+| HTTP | Cách xử lý |
+| --- | --- |
+| 400 / 422 | Kiểm tra thao tác, tham số, JSON và giới hạn trong OpenAPI |
+| 401 / 403 | Đọc lại phiên, kiểm tra Origin, quyền và CSRF. Không tự lặp lệnh ghi |
+| 404 / 409 | Kiểm tra phạm vi đọc, phiên bản dữ liệu, trạng thái tài khoản hoặc cấu hình kênh |
+| 413 / 415 | Giảm kích thước hoặc gửi đúng kiểu nội dung |
+| 429 | Chờ theo `Retry-After` khi có, kiểm tra quota |
+| 500 / 503 | Tra mã yêu cầu, [readiness và logs](Operations/Monitoring.md). Không lặp tự động thao tác tính phí |
 
-### 7.1 Health Check
-Kiểm tra trạng thái hoạt động của ứng dụng và các phụ thuộc cốt lõi.
+## Hỏi đáp theo nguồn
 
-- **Endpoint:** `GET /health`
-- **Xác thực:** Không (Công khai)
-- **Phản hồi (200 OK):**
-```json
-{
-  "status": "healthy",
-  "services": {
-    "qdrant": "connected",
-    "groq": "available"
-  }
-}
-```
-
-### 7.2 Trigger Knowledge Update
-Kích hoạt thủ công **Knowledge Update Pipeline**. Thường được gọi bởi GitHub Actions Cron hoặc script admin.
-
-- **Endpoint:** `POST /api/v1/update`
-- **Xác thực:** Bắt buộc (`X-API-Key`)
-- **Request Body:** (Tùy chọn)
-```json
-{
-  "force_refresh": false
-}
-```
-
-- **Phản hồi (200 OK):**
-```json
-{
-  "status": "success",
-  "data": {
-    "job_id": "uuid-1234-5678",
-    "message": "Knowledge Update Pipeline đã bắt đầu."
-  }
-}
-```
-
-- **Ghi chú:**
-  - Pipeline chạy bất đồng bộ. Endpoint này chỉ xác nhận job đã được xếp hàng/bắt đầu.
-  - Nếu `force_refresh` là true, hệ thống có thể bỏ qua kiểm tra trùng lặp cho lần chạy hiện tại.
-
-### 7.3 Hỏi đáp theo nguồn với `POST /api/v1/chat/query`
-
-Đường dẫn rút gọn `/api/chat/query` trong đặc tả giao diện tương ứng với `/api/v1/chat/query` trong ứng dụng. Gửi `Content-Type: application/json`. Mặc định máy chủ trả JSON. Để nhận SSE, dùng `fetch` với phương thức POST và `Accept: text/event-stream`.
+Gửi `POST /api/v1/chat/query` với JSON và bằng chứng phiên như ví dụ tìm kiếm. Thêm `Accept: text/event-stream` để nhận SSE. Thay `demo-rag` bằng mã bài được phép đọc hoặc bỏ trường ghim.
 
 ```json
 {
@@ -171,7 +156,7 @@ Ví dụ phản hồi JSON khi có bằng chứng
 
 `answer` là Markdown đã loại HTML thô. Mỗi trích dẫn có URL HTTP(S) tuyệt đối và mã bài để mở trong Web UI. `relevance_score` là độ liên quan của bài khi trích xuất metadata. `confidence` là độ tin cậy của câu trả lời. Cả hai nằm trong khoảng 0–1.
 
-**HTTP 200 với `grounded: false` là kết quả hợp lệ** khi thiếu bằng chứng. Danh sách trích dẫn rỗng và `answer` có thể rỗng. Nếu kho không có bài nào, hệ thống bỏ qua cả bước phân tích câu hỏi và sinh câu trả lời bằng LLM.
+**HTTP 200 với `grounded: false` là kết quả hợp lệ** khi thiếu bằng chứng. Danh sách trích dẫn rỗng và `answer` có thể rỗng. Trong accounts, bước nhận câu hỏi có thể trả 503 trước khi gọi mô hình nếu người hỏi không có bài nào được phép đọc.
 
 #### Dòng sự kiện SSE
 
@@ -182,7 +167,7 @@ Mỗi sự kiện gồm dòng `event:`, dòng `data:` chứa JSON UTF-8 và mộ
 | `meta` | Nhận `conversation_id` và `phase: "retrieving"` ngay khi bắt đầu. |
 | `token` | Nối nguyên văn `text`, giữ khoảng trắng và xuống dòng. Có thể không có sự kiện này. |
 | `done` | Thay nội dung tạm bằng phản hồi hoàn chỉnh có cùng cấu trúc với JSON ở trên. |
-| `error` | Kết thúc với `code` là `not_found`, `invalid_request` hoặc `unavailable` và thông báo an toàn trong `message`. |
+| `error` | Kết thúc với `code` là `not_found`, `invalid_request`, `access_revoked` hoặc `unavailable` và thông báo an toàn trong `message`. |
 
 #### Lỗi trước khi mở luồng
 
@@ -195,17 +180,14 @@ Máy chủ trả JSON có trường `detail`. Sau khi gửi `meta`, lỗi xử l
 | 404 | Không tìm thấy bài đã ghim hoặc bài đã bị xoá. |
 | 413 / 415 | Thân yêu cầu quá lớn hoặc kiểu nội dung khác `application/json`. |
 | 422 | JSON sai cấu trúc, trường thừa, câu hỏi rỗng hoặc trường vượt giới hạn. |
+| 429 | Hết hạn mức chat trong ngày UTC. |
 | 503 | Chat, truy xuất hoặc LLM tạm thời không khả dụng, hoặc câu trả lời không qua kiểm tra. |
 
 Phản hồi dùng `Cache-Control: no-store`. API không trả prompt, nội dung ngữ cảnh nội bộ hay chi tiết ngoại lệ.
 
-### 7.4 Admin dashboard
+## Admin dashboard
 
-Mở **Your space → Open dashboard** hoặc vào `/admin`. Trang dùng chung cơ chế
-xác thực của web. Khi chạy cục bộ không đăng nhập, dashboard chỉ cho xem.
-Khi đặt cả `WEB_USERNAME` và `WEB_PASSWORD` (ít nhất 16 ký tự) trong `.env.web`,
-mọi người có thông tin đăng nhập này đều có quyền điều khiển kênh.
-Chỉ chia sẻ tài khoản với người vận hành.
+Trong accounts, mở `/admin` với quyền Admin. `/admin/notifications` theo dõi giao nhận, `/admin/integrations` điều khiển kênh và `/admin/accounts` quản lý tài khoản. Trong legacy, chỉ người có Basic đã cấu hình mới sửa được trạng thái kênh. Legacy không cung cấp quản lý tài khoản, metrics và readiness chi tiết.
 
 | API | Chức năng |
 | --- | --- |
@@ -221,11 +203,17 @@ Trạng thái tạm dừng được lưu trong SQLite. Web và tiến trình g�
 `SQLITE_PATH`. Thay đổi có hiệu lực khi tác vụ thông báo tiếp theo khởi tạo dịch vụ,
 không hủy lượt gửi đang chạy và không thay đổi phản hồi webhook.
 
-## 8. Webhooks
+## Webhooks
 
-### 8.1 Hỏi đáp qua Zalo OA
+### Brevo và hủy đăng ký
 
-`POST /api/webhook/zalo` nhận JSON UTF-8 tối đa 65.536 byte. Route ẩn khỏi OpenAPI. Chỉ POST đúng đường dẫn này được miễn Basic Auth và kiểm tra Origin của web. Máy chủ vẫn kiểm tra Host, chữ ký, thời gian, app, OA và chủ tài khoản. Giữ nguyên từng byte của JSON qua reverse proxy. Tắt ghi body, header xác thực và thông tin người nhận ở proxy lẫn APM.
+Khi bật callback email, [router Brevo](../app/api/routes/email_webhook.py) nhận `POST /api/webhook/brevo` với `X-Brevo-Secret` và một object hoặc danh sách 1–100 sự kiện có `event`, `email`, `message-id`. Kết quả có `received` và `applied`. Sai secret trả 401, payload không hợp lệ trả 422, SQLite bận có thể trả 429.
+
+`GET /api/email/unsubscribe?token=…` hiển thị trang xác nhận. Gửi `POST` tới cùng đường dẫn với chính token đó để yêu cầu hủy. Không ghi query, token, thông tin xác thực hay địa chỉ người nhận vào log. Trình xác thực môi trường triển khai hiện yêu cầu tắt callback, đăng ký và gửi thật.
+
+### Hỏi đáp qua Zalo OA
+
+`POST /api/webhook/zalo` nhận JSON UTF-8 tối đa 65.536 byte. Route ẩn khỏi OpenAPI. POST đúng đường dẫn này được miễn Basic Auth và kiểm tra Origin của web. Máy chủ vẫn kiểm tra Host, chữ ký, thời gian, app, OA và chủ tài khoản. Giữ nguyên từng byte của JSON qua reverse proxy. Tắt ghi body, header xác thực và thông tin người nhận ở proxy lẫn APM.
 
 | HTTP | Ý nghĩa |
 | --- | --- |
@@ -236,7 +224,7 @@ không hủy lượt gửi đang chạy và không thay đổi phản hồi webh
 
 Handler trả hai cờ boolean `ok` và `duplicate`. Lỗi từ middleware có thể dùng định dạng lỗi chung. Phản hồi HTTP 200 chỉ xác nhận tiếp nhận. Worker có thể trả lời sau đó hoặc ghi nhận gián đoạn. Tin nhắn thiếu bằng chứng nhận được thông báo ngắn. Nếu QA lỗi, worker chỉ thử gửi một lời xin lỗi trước lần gửi đầu tiên.
 
-### 8.2 Cấu hình và cấp quyền
+### Cấu hình và cấp quyền
 
 Cả hai luồng mặc định tắt. Dùng Settings từ môi trường hoặc `.env` riêng trên máy chạy dịch vụ. Không commit bí mật, bản sao cơ sở dữ liệu hay mẫu tin nhắn thật.
 
@@ -246,7 +234,7 @@ Cả hai luồng mặc định tắt. Dùng Settings từ môi trường hoặc 
 - Luồng chủ động dùng `ZALO_RECIPIENT_ID` riêng. Bỏ `zalo` khỏi `NOTIFICATION_ENABLED_CHANNELS` để tắt. Thêm tên kênh không cấp quyền gửi. Cần nguồn bằng chứng nội bộ xác nhận từng tin, UID, OA, mục đích, tương tác còn hiệu lực, người nhận không chặn và không phát sinh phí. Bản này chưa nối nguồn cấp quyền thật. Khi thiếu bằng chứng, kết quả là `policy_not_verified`. Không dùng webhook hay trạng thái theo dõi làm căn cứ phát bản tin.
 - Trước khi bật thật, đối chiếu khóa và mẫu chữ ký OA độc lập, quyền ứng dụng, phiên bản API, giới hạn ký tự, thời hạn ACK và lịch phát lại, chính sách dữ liệu, quota và phí từng loại tin. Giữ luồng liên quan tắt nếu chưa xác minh. Kiểm thử tự động chỉ dùng dữ liệu và transport giả cho OA.
 
-### 8.3 Vận hành và đối soát
+### Vận hành và đối soát
 
 Dùng một tiến trình sở hữu worker cho mỗi SQLite bền vững trên đĩa cục bộ. Worker giữ câu hỏi trong RAM. Cấu hình mặc định gồm `ZALO_REPLAY_SECONDS=300`, `ZALO_QUEUE_SIZE=8`, `ZALO_WORKER_COUNT=1`, `ZALO_USER_PER_MINUTE=5`, `ZALO_GLOBAL_PER_MINUTE=10`. Theo dõi tần suất 429/503, chi phí LLM, hạn mức OA và các lượt bị gián đoạn. Không tăng cửa sổ thời gian để xử lý lỗi chữ ký.
 
@@ -255,19 +243,6 @@ Dùng một tiến trình sở hữu worker cho mỗi SQLite bền vững trên 
 - Nếu OA từ chối quyền hoặc token, client dừng gửi và ghi cảnh báo đã lọc. Tắt luồng, thay token thủ công trong kho bí mật, khởi động lại và xác minh quyền đúng OA. Chỉ mở lại cho lượt hợp lệ tiếp theo. Probe riêng dùng GET `/v2.0/oa/getoa` với quyền quản lý thông tin OA, tối đa 3 giây. Gửi tin Tư vấn dùng POST `/v3.0/oa/message/cs`, giới hạn nội bộ 1.900 ký tự sau định dạng.
 
 Tham khảo [sự kiện nhận tin](https://developers.zalo.me/docs/official-account/webhook/tin-nhan/su-kien-nguoi-dung-gui-tin-nhan), [tin Tư vấn](https://developers.zalo.me/docs/official-account/tin-nhan/tin-tu-van/gui-tin-tu-van-dang-van-ban), [thông tin OA](https://developers.zalo.me/docs/official-account/quan-ly/quan-ly-thong-tin-oa/lay-thong-tin-zalo-official-account) và [mã lỗi OA](https://developers.zalo.me/docs/official-account/phu-luc/ma-loi).
-
-## 9. Tham chiếu Mô hình Dữ liệu
-
-### HealthStatus
-| Trường | Kiểu | Mô tả |
-| :--- | :--- | :--- |
-| `status` | String | Trạng thái tổng thể của hệ thống ("healthy", "degraded"). |
-| `services` | Object | Trạng thái của các phụ thuộc riêng lẻ. |
-
-### UpdateTriggerRequest
-| Trường | Kiểu | Bắt buộc | Mô tả |
-| :--- | :--- | :--- | :--- |
-| `force_refresh` | Boolean | Không | Nếu true, bỏ qua một số kiểm tra cache/trùng lặp. |
 
 ### ZaloWebhookPayload
 
@@ -280,11 +255,7 @@ Tham khảo [sự kiện nhận tin](https://developers.zalo.me/docs/official-ac
 | `message.text` | String | Câu hỏi theo giới hạn QA |
 | `timestamp` | String | Thời gian Unix theo mili giây |
 
-## 10. Quản lý Phiên bản
-- **Phiên bản hiện tại:** v1
-- **Chiến lược:** URI Versioning (nếu áp dụng cho HTTP API). (ví dụ: `/api/v1/...`).
-- **Chính sách:** Vì đây là dự án cá nhân, các thay đổi phá vỡ tương thích (breaking changes) có thể xảy ra mà không cần thông báo deprecation trước trong giai đoạn đầu. Tuy nhiên, giao diện Webhook cho Zalo sẽ được giữ ổn định để đảm bảo hoạt động liên tục.
-## MCP chỉ đọc trong 0.7.0
+## MCP chỉ đọc
 
 Chạy `python -m scripts.mcp_server` từ thư mục dự án với Python 3.12 và
 `requirements.txt`. Tiến trình độc lập, mặc định tắt. Khi bật, chỉ những bản ghi
@@ -331,7 +302,7 @@ Host hoặc Origin sai trả 403. Mỗi lượt phải có `Authorization: Beare
 hoặc nhận 401. Không đưa token vào URL. Khởi động lại khi xoay token.
 Không chuyển tiếp cổng, không chia sẻ token với web. Không có SSE cũ hoặc OAuth.
 
-## Gọi API ngoài từ job nội bộ trong 0.7.0
+## Gọi API ngoài từ job nội bộ
 
 `ExternalAPIService` chỉ nhận mã thao tác đã duyệt. Không có route FastAPI nhận URL.
 `EXTERNAL_API_ENABLED=false` và danh mục thao tác trống trong bản phát hành này.
@@ -341,119 +312,45 @@ Dùng `request_validated` để nhận dữ liệu đúng schema cùng mã yêu 
 số lần thử và thời gian. `request_json` chỉ lấy dữ liệu. Khi POST có trạng thái
 `unknown`, đối soát với đối tác trước khi gửi lại. Không suy ra thất bại từ timeout.
 
-### Accounts (0.8.0)
+## Phiên và tài khoản
 
-The browser first reads `GET /api/v1/auth/session`. A 204 selects the legacy
-reader and its existing Basic authentication policy. A 200 selects the account
-reader. Check the viewer, CSRF proof and feature flags before rendering.
-Failures must not open the legacy app. The server checks the HTTP method, route and live session.
-Unknown operations and interactive documentation are blocked.
-Signed webhooks and unsubscribe callbacks retain their separate authentication.
+`GET /api/v1/auth/session` trả 204 khi chạy legacy, hoặc 200 với `viewer`, `csrf_token` và các cờ tính năng trong accounts. `viewer: null` là Guest. Nếu không đọc được phiên, giao diện dừng lại thay vì tự mở legacy. Xem [cách thiết lập, chuyển feedback và phục hồi](Accounts.md).
 
-Follow the [installation and recovery runbook](Accounts.md) before enabling accounts.
+### Xác thực
 
-| Path under /api/v1/auth | Request | Success |
+| Thao tác dưới `/api/v1/auth` | Body | Khi thành công |
 | --- | --- | --- |
-| GET /session | No parameters | 200 with viewer or null and CSRF proof, 204 in legacy |
-| POST /login | email, password | 200 with rotated cookie and proof |
-| POST /logout | Empty JSON object | 204 for this device |
-| POST /logout-all | Empty JSON object | 204 for all sessions |
-| POST /register | email | 202 with a generic message |
-| POST /verify-email | token, display_name, password | 201, then sign in |
-| POST /forgot-password | email | Generic 202 when recovery is enabled |
-| POST /reset-password | token, new_password | 204, then sign in |
-| POST /reauthenticate | current_password | 200 with fresh cookie and proof |
+| POST login | email, password | 200, cookie và CSRF mới |
+| POST logout hoặc logout-all | `{}` | 204, kết thúc phiên hiện tại hoặc mọi thiết bị |
+| POST register | email | 202, thông báo chung khi được bật |
+| POST verify-email | token, display_name, password | 201, sau đó đăng nhập |
+| POST forgot-password | email | 202, thông báo chung khi được bật |
+| POST reset-password | token, new_password | 204, đăng nhập lại |
+| POST reauthenticate | current_password | 200, cookie và CSRF mới |
 
-Every browser POST or PUT requires the exact Origin, application/json and X-CSRF-Token from
-the current session response. Never log cookies or include proof in URLs.
-The guest proof lasts ten minutes. Sessions expire after 30 minutes idle or
-12 hours absolute. Session polling does not extend either deadline.
-On 401 or 403 refresh the session without replaying the POST. Honor Retry-After
-on 429. Reader GET requests also include the proof to detect stale tabs.
+Trong accounts, mọi POST hoặc PUT của trình duyệt dưới `/api/v1` cần Origin chính xác, `Content-Type: application/json` và đúng một `X-CSRF-Token` từ phiên hiện hành, kể cả lúc chưa đăng nhập. Không thêm query vào các route xác thực phiên. Client đính kèm bằng chứng cả với GET đọc dữ liệu để phát hiện tab dùng phiên cũ. Bằng chứng Guest có hạn 10 phút. Phiên hết hạn sau 30 phút không hoạt động hoặc tối đa 12 giờ. Việc tự kiểm tra phiên không kéo dài thời gian này.
 
-Registration is disabled by default. Account mail uses Brevo with tracking
-disabled. Open the fragment link and submit the form to redeem a code once.
-Registration links last 30 minutes and reset links last 15 minutes.
-For a visual preview use `npm --prefix web run dev:mock` and open /login
-directly with fictional inputs. The mock home page remains the demo reader.
+Liên kết xác minh đăng ký có hạn 30 phút, đặt lại mật khẩu 15 phút. Token nằm trong fragment và chỉ được dùng một lần qua form. Không ghi token hay cookie vào log. Thư tài khoản dùng Brevo và cần tắt tracking. Đăng ký mặc định đóng.
 
-#### Access under /api/v1
+### Phạm vi và giới hạn
 
-| Account state | Available operations |
-| --- | --- |
-| Guest | Health, readiness, UI schema, public feed, detail, filters, facets, keyword search, related stories and reviewed editions |
-| User | Guest operations, semantic search, personal feedback, preferences and Ask AI |
-| Admin | User operations, all live sources and saved editions, Manual Add, statistics, monitoring, deliveries, integration controls, account directory and audit |
+- Guest và User chỉ thấy nguồn khớp chính xác cặp `source_type`, `source_name` trong `WEB_PUBLIC_SOURCES`. Ví dụ `[{"source_type":"rss","source_name":"Example"}]`. Chỉ nhận `rss`, `github`, `huggingface`. Danh sách rỗng ẩn toàn bộ. Admin đọc được mọi nguồn đang hoạt động.
+- Tìm kiếm xếp hạng và bài liên quan dùng chung giới hạn 30 lượt/phút/IP khách hoặc 60 lượt/phút/tài khoản. Bài liên quan của khách dùng BM25. Tài khoản đăng nhập dùng vector.
+- `GET /api/v1/me/quota` trả `used`, `limit` và `reset_at`. Giới hạn mặc định 20 câu/ngày theo `WEB_CHAT_DAILY_LIMIT`, làm mới lúc 00:00 UTC. Giá trị 0 chặn chat. JSON và SSE đều tính một lượt ngay khi được nhận, kể cả khi ngắt kết nối sau đó. Ngân sách nhà cung cấp vẫn áp dụng.
+- Admin cũng chỉ xem feedback và quota cá nhân của mình. Quyền web không cấp quyền CLI, MCP, email hay Zalo.
 
-Admins can only read their own personal feedback and quota. Browser roles do
-not grant permissions to CLI, MCP, email, cron or Zalo.
+### Thay đổi tài khoản
 
-WEB_PUBLIC_SOURCES defaults to an empty list. Each pair is exact and
-case-sensitive. Allowed types are rss, github and huggingface. To publish a
-single source, set the following values in .env.web and restart the process.
+Người dùng chỉ sửa `display_name` qua hồ sơ. Đổi mật khẩu với `current_password` và `new_password` sẽ kết thúc mọi phiên. Tùy chọn `email_digest` thể hiện đồng ý nhận bản tin, trạng thái thực tế còn phụ thuộc kênh và suppression.
 
-```dotenv
-WEB_PUBLIC_SOURCES=[{"source_type":"rss","source_name":"Example"}]
-WEB_CHAT_DAILY_LIMIT=20
-```
+Admin xem danh sách với địa chỉ đã che, lọc theo vai trò, trạng thái và cursor. Các thao tác quản lý cần xác thực trong 5 phút gần nhất. Đổi vai trò (`user`, `admin`), trạng thái (`active`, `disabled`) hoặc thu hồi phiên sẽ vô hiệu hóa phiên và mã đặt lại của đối tượng. Tự hạ quyền, tự khóa hoặc loại bỏ Admin hoạt động cuối cùng trả 409. Lọc sự kiện bảo mật theo ngày UTC, thao tác, kết quả và cursor. Bản ghi quá 90 ngày được dọn theo đợt khi có sự kiện mới.
 
-GET /knowledge/facets returns live source pairs. Guests send method "keyword"
-to POST /retrieval/search. Guest related results also require the local BM25
-index. Search and related requests share 30 requests per minute per guest IP
-or 60 per signed-in account. GET /me/quota returns used, limit and reset_at.
-JSON and SSE both consume one question upon admission, including failures or
-disconnections after admission. The counter resets at 00:00 UTC. A zero limit
-disables admission. Existing provider budgets still apply.
+### Duyệt bản tin
 
-#### Offline feedback cutover
-
-Stop web and batch writers. Use an initialized repository copy, bootstrap
-the owner once and confirm SQLITE_PATH. Inspect first even on an empty
-repository. Replace OWNER_UUID with the printed bootstrap ID.
-
-```bash
-python -m scripts.manage_accounts migrate-feedback --owner-id OWNER_UUID --dry-run
-python -m scripts.manage_accounts migrate-feedback --owner-id OWNER_UUID --backup /private/pre-accounts.db
-```
-
-Resolve missing articles or invalid rows first. Choose a new path in a
-private directory outside the repository. The command checks a restored copy
-before changing data. Keep the backup offline. It contains accounts and
-sessions. Migration preserves votes for the owner, removes their effect on
-shared scores and sets identity_state.activated_at. The identity schema
-stays at version 1 with additive tables. Rerunning leaves votes intact.
-Personal feedback requires this cutover. Legacy web startup is blocked
-afterward. A restore loses subsequent changes. Stop writers, verify the
-restored copy separately and invalidate restored sessions before restarting.
-
-#### Local digest approval
+Trên máy riêng với đúng SQLite, thay ngày và ID Admin thật rồi chạy
 
 ```bash
 python -m scripts.manage_accounts review-digest --date YYYY-MM-DD --admin-id ADMIN_UUID
 ```
 
-Check the entire preview in a private terminal, including summaries, free
-text, evidence and links. Type APPROVE only for a public edition. The CLI
-rechecks the snapshot and active Admin before saving approval. Reads verify
-evidence, source access and the fingerprint. Missing evidence, unsafe citation
-links or incomplete aggregate provenance prevent publication. Historical
-trend and pattern samples cannot establish full membership. Unapproved
-editions stay internal. Review and archive reads never trigger generation
-or delivery. Accounts remain loopback-only.
-
-#### Account operations under /api/v1
-
-| Method and path | Access and behavior |
-| --- | --- |
-| GET, PUT /me/profile | Own verified address and name. Only display_name is writable |
-| PUT /me/password | current_password and new_password. Ends all sessions |
-| GET, PUT /me/notifications | Own email_digest consent and effective status |
-| GET /admin/accounts | Admin only. Masked address, role, status and cursor pagination |
-| PUT /admin/accounts/{account_id}/role | Admin only. user or admin |
-| PUT /admin/accounts/{account_id}/status | Admin only. active or disabled |
-| POST /admin/accounts/{account_id}/revoke-sessions | Admin only. Empty JSON object |
-| GET /admin/security-events | Admin only. Filter by UTC day, action, outcome and cursor |
-
-Directory writes require a session authenticated within five minutes and revoke
-the target's sessions and pending reset codes. Self-demotion and self-disable
-return 409. Security history is pruned in batches after 90 days.
+Đọc toàn bộ nội dung, bằng chứng và liên kết trước khi nhập `APPROVE`. CLI kiểm tra lại snapshot và Admin. Khi đọc, backend đối chiếu dấu vân tay, quyền nguồn và bằng chứng. Thiếu bằng chứng, liên kết không an toàn hoặc dữ liệu tổng hợp không đủ thành viên có thể chặn công khai. Duyệt không tự gửi thư.
