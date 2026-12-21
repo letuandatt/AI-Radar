@@ -1,67 +1,20 @@
-<div align="center">
-
 # AI-Radar
 
-### Knowledge Intelligence System for AI Research
+AI-Radar turns AI news, research feeds and repository updates into a searchable
+collection. Read a story, ask a question with citations, or browse a saved
+daily digest. One installation can serve guests, readers and administrators.
 
-<div align="center">Automatically collect, process, organize, and retrieve AI knowledge through Daily Intelligence</div>
-<div align="center">and Semantic Question Answering.</div>
-
-<div style="margin-top: 20px;">
-
-![Status](https://img.shields.io/badge/Status-Development%20Phase-orange)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Architecture](https://img.shields.io/badge/Architecture-Modular%20Monolith-lightgrey)
 
-</div>
-</div>
+**1.0.0 candidate** · HTTP API v1 · Single-host deployment.
+The [release checklist](docs/Operations/ReleaseChecklist.md) covers outstanding
+operational checks. A version string alone does not indicate a live rollout.
 
----
+[Get started](#getting-started) · [Documentation](docs/README.md) · [API](docs/API.md) · [Accounts](docs/Accounts.md) · [Deploy](docs/Deployment.md)
 
-# 🚀 Overview
-
-AI-Radar is a **Knowledge Intelligence System** designed to address the growing challenge of information overload in the rapidly evolving AI ecosystem.
-
-Instead of acting as a chatbot or a simple RSS aggregator, AI-Radar continuously transforms fragmented AI information into structured knowledge that can be consumed through:
-
-- 📬 Daily AI Intelligence Digest
-- 🔍 Semantic Question Answering (RAG)
-- 📚 Long-term Knowledge Base
-
-The project follows a **Documentation-First** approach, where every architectural and implementation decision is documented before development begins.
-
----
-
-# ❓ Why AI-Radar?
-
-Modern AI knowledge is scattered across:
-
-- Research Papers
-- GitHub Repositories
-- Hugging Face
-- Technical Blogs
-- Newsletters
-- Community Discussions
-
-AI-Radar continuously collects, filters, processes and transforms those sources into a searchable knowledge base, allowing users to stay updated without manually following dozens of information channels.
-
----
-
-# ✨ Key Features
-
-- 🤖 Automated Knowledge Collection
-- 🧠 Knowledge Processing & Normalization
-- 📬 Daily AI Intelligence Digest
-- 🔎 Semantic Question Answering (RAG)
-- 💬 Zalo Official Account Integration
-- 📦 Structured Knowledge Storage
-
----
-
-# 📸 Project Preview
-
-A reading-first web experience for AI news, research, and open-source projects.
+## Product tour
 
 ![AI-Radar news feed in dark mode](assets/images/web-feed-dark.png)
 
@@ -77,98 +30,64 @@ A reading-first web experience for AI news, research, and open-source projects.
 
 </details>
 
-The web interface currently includes:
+| Page | What to try in accounts mode |
+| --- | --- |
+| Feed and Explore | Open `/`, filter `/knowledge` by source, then follow an article to its original URL. Guests can search by keyword. |
+| Ask AI | Sign in to ask about your collection or pin a story as K1. Open a citation to check the source. |
+| Daily digest | Read reviewed editions at `/digest`. Viewing the archive never generates or sends a digest. |
+| Your space | At `/settings` manage your profile, password and digest preference. Registration and email consent are separate choices. |
+| Admin | At `/admin` inspect model usage, deliveries and integrations. Manage access at `/admin/accounts`. Administrators can add a public article URL when Groq is configured. |
 
-- **The feed:** a featured story, article cards, source-category filters, and pagination.
-- **Explore:** browse stored knowledge and open article details with source links.
-- **Daily digest:** browse saved editions; opening the page does not generate or send a digest.
-- **Ask AI** opens a chat about your collection. From an article, select **Ask AI about this** to pin the article as source K1. Open a citation to read the source.
-- **Your space** lets you choose a theme and switch between streaming and complete chat responses.
-- **Admin dashboard** opens from **Your space → Open dashboard** or `/admin`. Track AI usage, filter delivery history and review integrations. [Channel controls](docs/API.md#74-admin-dashboard) require web authentication and affect future notification jobs.
+The home page opens as a reader. In accounts mode the operator chooses which
+sources guests and users can read. **An empty public list hides every source**
+from these readers, even if an Admin sees articles. Registration starts closed.
 
-Run the interface locally using [Getting Started](#-getting-started).
-
----
-
-# 🏗 High-Level Workflow
+## How it works
 
 ```mermaid
-flowchart LR
-
-A[AI Sources]
---> B[Knowledge Update Pipeline]
---> C[(Knowledge Base)]
-
-C --> D[Daily Intelligence]
-
-C --> E[Question Answering]
-
-D --> F[Zalo OA]
-
-E --> F
+flowchart TD
+  Sources["RSS · GitHub · Hugging Face"] --> Update["Acquire and process"]
+  Update --> DB[(SQLite)]
+  DB --> Search["BM25 and Qdrant"]
+  DB --> Digest["Saved daily editions"]
+  Search --> QA["Rank and validate citations"]
+  DB --> Web["FastAPI and React reader"]
+  QA --> Web
+  Digest --> Web
+  Digest --> Delivery["Optional notifications"]
 ```
 
-For the complete architecture, please refer to the **Architecture Documentation**.
+| Layer | Implementation |
+| --- | --- |
+| Collection | Scheduled acquisition, batch CLI and manual URL intake |
+| Storage | SQLite for records and accounts, local BM25 for keywords, Qdrant for vectors |
+| Generation | Ollama by default or Groq, with one optional fallback. Manual Add uses Groq only |
+| Embeddings | Ollama (768 dimensions) or Cohere (1,024). Keep the collection and query model aligned |
+| Web | Python 3.12, FastAPI, Uvicorn, React, TypeScript, Vite and an OpenAPI-generated client |
+| Interfaces | Browser API, separate read-only MCP server, optional Brevo and Zalo OA integrations |
+| Deployment | Docker Compose with private storage and a same-origin proxy, manual promotion between environments |
 
----
+## Getting started
 
-# 📚 Documentation
+| Goal | Start here |
+| --- | --- |
+| Preview with fictional data | Option A with Node.js 22.12+ and npm |
+| Run Python and Vite locally | Option B with Python 3.12, Node.js, Qdrant and configured models |
+| Run the full local stack with accounts | [Docker setup and validation](docs/Deployment.md) on loopback port 8080 |
+| Prepare private HTTPS staging | [Operator runbook](docs/Operations/Runbook.md) with approved images and isolated volumes |
 
-The project documentation is organized into dedicated document sets.
-
-| Document                              | Description                                  |
-| ------------------------------------- | -------------------------------------------- |
-| 📘 **Software Design Document (SDD)** | Requirements, system design and data model   |
-| 🏛 **Architecture**                    | System organization, runtime and operations  |
-| 📝 **Decision Log**                   | Design rationale and architectural decisions |
-| 🔌 **API Specification**              | Internal APIs and Webhook reference          |
-
-> All detailed technical documentation is located in the **docs/** directory.
-
----
-
-# 🛠 Tech Stack
-
-| Category        | Technology              |
-| --------------- |-------------------------|
-| Language        | Python 3.12             |
-| AI Framework    | LangChain               |
-| LLM Provider    | Groq API - Ollama       |
-| Embedding       | Cohere Embeddings       |
-| Vector Database | Qdrant                  |
-| Scheduler       | Self-implement          |
-| Notification    | Zalo Official Account   |
-| Deployment      | Docker & Docker Compose |
-
----
-
-# ⚡ Getting Started
-
-For the containerized web app, follow [Docker setup and validation](docs/Deployment.md).
-It uses a private Qdrant service, persistent accounts and a loopback web proxy.
-The native and mock instructions below use **Windows PowerShell**.
-Run Python commands from the repository root.
-
-## 1. Clone the project
+Use the same revision for the frontend and backend. For this candidate, start
+with the integrated branch. Existing installations should preserve private
+configuration files and storage before changing revisions.
 
 ```powershell
-git clone --branch main https://github.com/letuandatt/AI-Radar.git
+git clone --branch develop https://github.com/letuandatt/AI-Radar.git
 cd AI-Radar
 ```
 
-Already have the repository? Use your existing checkout and configuration;
-do not overwrite your `.env` files or storage directories.
+Run the following PowerShell examples from the repository root.
 
-## 2. Choose a local mode
-
-| Mode | Requirements | What you get |
-| --- | --- | --- |
-| UI preview | Node.js 22.12+ and npm | Frontend with mocked API responses; no Python, Docker, models, or API keys required |
-| Local application | UI requirements + Python 3.12, Docker Compose, and Ollama | Frontend connected to your repository, with the application runtime and scheduler |
-
-### Option A: UI preview
-
-From the repository root:
+### Option A — UI preview
 
 ```powershell
 cd web
@@ -188,13 +107,14 @@ starts empty.
 the current browser tab and resets when the local date changes. See the
 [chat API documentation](docs/API.md) for the JSON and SSE formats.
 
-Stop the development server with `Ctrl+C` before switching to real data.
+For the separate mock account flow, load `/login` directly in a fresh tab.
+Use fictional input. The mock worker selects the preview at page load.
+Stop Vite with `Ctrl+C` before switching modes. Never use the demo to verify
+permissions or real mail delivery.
 
-### Option B: Local application with real data
+### Option B — Local application with real data
 
 #### Prepare Python
-
-From the repository root:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -203,15 +123,16 @@ python -m pip install -r requirements.txt
 ```
 
 On macOS/Linux, use `python3.12 -m venv .venv` and
-`source .venv/bin/activate`; replace `Copy-Item` below with `cp`.
+`source .venv/bin/activate`. Use `cp -n .env.example .env` and
+`cp -n .env.web.example .env.web` to preserve existing files.
 
 #### Configure the backend
 
-For a new checkout only:
+Create missing files in a new checkout. Keep any existing settings.
 
 ```powershell
-Copy-Item .env.example .env
-Copy-Item .env.web.example .env.web
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+if (-not (Test-Path .env.web)) { Copy-Item .env.web.example .env.web }
 ```
 
 In `.env`, set or update these values. Replace the existing blank `QDRANT_URL`
@@ -224,17 +145,20 @@ OLLAMA_BASE_URL=http://localhost:11434
 LLM_PRIMARY_PROVIDER=ollama
 LLM_FALLBACK_PROVIDERS=[]
 OLLAMA_MODEL=qwen3:4b
+ACQUISITION_SCHEDULE_ENABLED=false
 ACQUISITION_RUN_ON_STARTUP=false
 DIGEST_ENABLED=false
 ```
 
-Keep the other entries from `.env.example`: the settings model requires their
-presence.
+Keep `COHERE_API_KEY=` and `QDRANT_API_KEY=` in `.env` even if both are
+empty for local Ollama and unauthenticated development Qdrant. Settings
+requires both entries and `QDRANT_URL` even for the update CLI dry run.
 
-When the web API is enabled through the main application, configure
-`GROQ_API_KEY` and `GROQ_MODEL` in the backend `.env`. Manual article addition
-uses Groq for extraction, analysis, and importance scoring, with no local-model
-fallback. Batch processing continues to use the configured LLM provider chain.
+The web reader can start without a Groq key when the provider chain uses
+only Ollama. To enable Manual Add, configure `GROQ_API_KEY` and a supported
+`GROQ_MODEL` on the backend and restart. This operation sends article data to
+Groq for extraction, analysis and importance scoring. Without it, Manual Add
+returns HTTP 503. Batch processing uses its own configured chain.
 
 Cohere and Zalo credentials can remain empty when those integrations are disabled.
 
@@ -268,12 +192,14 @@ These models serve different purposes: `nomic-embed-text-v2-moe` generates
 embeddings; `qwen3:4b` handles LLM processing. Keep the embedding provider
 consistent with an existing collection's vectors.
 
-#### Optional accounts in 0.8.0
+#### Choose the web access mode
 
-Follow [Accounts setup and rollback](docs/Accounts.md) before enabling accounts.
-The public feed opens first. Sign in at /login to use personal features. Manage
-your profile at /settings and users at /admin/accounts. Registration starts
-closed. The existing single-operator setup stays available on legacy databases.
+The native example selects `WEB_AUTH_MODE=legacy`, a local single-operator
+mode with optional HTTP Basic and no account pages. For cookie sessions,
+follow [Accounts setup and rollback](docs/Accounts.md) before switching.
+Do not bootstrap an already activated database.
+In accounts mode the public feed opens first. Sign in at `/login` to use
+personal features. Registration starts closed.
 
 #### Start the backend
 
@@ -283,9 +209,11 @@ In the activated Python terminal, from the repository root:
 python -m app.main
 ```
 
-This starts the **full application**, including repository initialization,
-the scheduler, and the web API. Scheduled acquisition can run while the process
-is active. The web pages read stored content; opening a page does not ingest news.
+This initializes the repository, scheduler and web API. The example
+above keeps automatic acquisition off. To schedule updates, configure sources,
+then set `ACQUISITION_SCHEDULE_ENABLED=true` and restart. The daily check
+uses the process clock (06:00 by default) and persisted scheduler state.
+Opening a page reads stored content without starting ingestion.
 
 #### Start the frontend
 
@@ -299,24 +227,24 @@ npm run dev
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173).
 Vite forwards `/api/` requests to `http://127.0.0.1:8000`.
-Use `npm run dev`, not `npm run dev:mock`, to display your real data.
+Use `npm run dev` for the live local API.
 
-In another PowerShell terminal, check the backend:
+Check through Vite to preserve the configured browser origin.
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/ready
+Invoke-RestMethod http://127.0.0.1:5173/api/v1/health
+Invoke-RestMethod http://127.0.0.1:5173/api/v1/ready
 ```
 
-Expected responses are `status: ok` and `status: ready`.
-Readiness checks repository reads; it does not verify the entire ingestion pipeline.
+Expect `status: ok` for liveness. Readiness reports `ready` or `degraded`
+with HTTP 200 and `unavailable` with 503. Check the response body and
+[component health](docs/Operations/Monitoring.md) before accepting traffic.
 
-For optional local Basic Auth, set both `WEB_USERNAME` and `WEB_PASSWORD`
+For optional Basic Auth in local legacy mode, set both `WEB_USERNAME` and `WEB_PASSWORD`
 (at least 16 characters) in `.env.web`, restart the backend, and open
 [the proxied health endpoint](http://127.0.0.1:5173/api/v1/health) to sign in.
 The command-line health checks above assume authentication is disabled.
-Remote access requires a separate HTTPS deployment setup; these instructions
-are for local development.
+Remote access requires a separate [HTTPS deployment](docs/Deployment.md#private-https-deployment).
 
 #### Populate a new repository
 
@@ -324,9 +252,17 @@ A fresh checkout has no collected articles or saved digests. An empty feed is
 expected until acquisition and processing have stored knowledge.
 
 Configure sources in `.env` using `RSS_SOURCES`, `GITHUB_REPOSITORIES`, or
-`HF_SOURCES`; their JSON shapes are documented in
+`HF_SOURCES`. Their JSON shapes are documented in
 [`Settings`](app/config/settings.py). GitHub discovery additionally requires
-`GITHUB_DISCOVERY_ENABLED=true`; use a valid `GITHUB_TOKEN` when needed.
+`GITHUB_DISCOVERY_ENABLED=true`. Use a valid `GITHUB_TOKEN` when needed.
+
+For a first run choose a trusted source you are allowed to process. For example,
+the following .env entry registers a feed. In accounts mode, independently
+approve the matching type and name in .env.web before publishing it.
+
+```dotenv
+RSS_SOURCES=[{"name":"techcrunch","url":"https://techcrunch.com/feed/"}]
+```
 
 To run a small batch manually, stop the backend first to avoid overlapping
 repository writers, then run from the repository root:
@@ -338,25 +274,34 @@ python scripts/update_knowledge.py --max-articles 5 --limit 5
 
 The second command fetches configured sources, processes articles, writes
 knowledge, and runs analysis. It can invoke your configured LLM providers.
-`--max-articles` limits inputs selected for processing, not source fetching;
-`--limit` caps new content analyses, not all group/pattern calls.
+`--max-articles` limits inputs selected after fetching. `--limit` caps new
+content analyses. Group and pattern calls can still use the full time window.
 Restart `python -m app.main` afterward and refresh the frontend.
+Batch persistence goes through SQLite. Check keyword and vector results
+separately before relying on chat. An existing BM25 file can be stale.
+See [index consistency](docs/Architecture/03_Runtime/data_flow.md).
 The digest archive remains empty until a separate digest workflow saves an edition.
 
-### Daily digest delivery
+### Daily digest delivery on a separately configured host
 
-Run one scheduler on the host that keeps the repository SQLite file. Protect
-the database and backups as subscriber data. The GitHub Actions job only runs
-the CLI in dry-run mode. The web API and job must use the same database.
+Both supplied Compose profiles keep digest delivery off. The following applies
+to an approved native configuration.
+
+The built-in acquisition job does not send digests. Schedule the separate
+[publication CLI](docs/Architecture/03_Runtime/daily_digest_pipeline.md) on
+the host that owns the persistent SQLite file. Protect
+the database and backups as subscriber data. The manual GitHub Actions workflow only
+requests a dry run. The web API and job must use the same database.
 
 - Set `DIGEST_ENABLED=true` and choose channels in `.env`. The default
   `["log"]` records a delivery without logging content. Use `[]` to disable all.
-- Before adding `email`, configure `.env.email` and the public HTTPS callback host in
-  `.env.web`. Confirm that GET `/api/email/unsubscribe` with a dummy 32-character
+- Before adding `email`, follow the [mail prerequisites](docs/Accounts.md#mail-and-proxy-staging),
+  configure `.env.email` and enable `WEB_EMAIL_CALLBACKS_ENABLED` only on an
+  approved HTTPS host. Confirm that GET `/api/email/unsubscribe` with a dummy 32-character
   token displays the confirmation form. Verify Brevo callback authentication.
   Disable query-string logging on the proxy. Startup only checks local settings.
 - `python scripts/send_digest.py --dry-run` checks arguments without opening
-  storage. Running without flags publishes the previous completed UTC day.
+  storage. Without flags it targets the previous completed UTC day when enabled.
   `--date YYYY-MM-DD` selects a completed day. Prepare refined intelligence,
   analysis and importance scores first. The job reuses saved editions.
 - Inspect `GET /api/v1/notifications` and `GET /api/v1/notifications/{delivery_id}`.
@@ -369,6 +314,9 @@ the CLI in dry-run mode. The web API and job must use the same database.
 
 | Symptom | Check |
 | --- | --- |
+| We couldn’t check your session | Check `/api/v1/auth/session` through Vite. Expect 204 in legacy or 200 with a CSRF token in accounts. Verify the API process and exact scheme, host and port. |
+| No login or registration | Native legacy mode has no account form. Use accounts mode for sign-in. Registration also requires approved account mail. |
+| Admin sees articles but guests do not | Verify the source type/name pairs in `WEB_PUBLIC_SOURCES`. Manual sources are private in accounts mode. |
 | Qdrant connection refused / `WinError 10061` | Start Qdrant, check `docker compose ps`, and confirm `QDRANT_URL` and port `6333` |
 | Ollama unavailable or model missing | Start Ollama, run `ollama list`, and verify both required models |
 | Validation error after copying `.env.web` | Use the example's actual bool, port, and JSON-list values; do not leave them blank |
@@ -381,18 +329,26 @@ without removing its storage, run `docker compose stop qdrant`.
 
 ---
 
-# 📄 License
+## Contributing and verification
 
-This project is licensed under the **MIT License**.
+With the Python environment active, install the development requirements and run the checks from the repository root.
 
-See the `LICENSE` file for details.
+```powershell
+python -m pip install -r requirements.txt -r requirements-dev.txt
+ruff format --check .
+ruff check .
+python -m mypy app
+python -m scripts.export_openapi
+python -m pytest -q -m "not integration"
+npm --prefix web ci
+npm --prefix web run check
+git diff --exit-code -- web/openapi.json web/src/api
+```
 
----
+See [test strategy](docs/SDD/12_Testing_Strategy.md) for integration prerequisites
+and [release evidence](docs/Operations/ReleaseChecklist.md) for the pull request
+from `develop` into `main`. Deployments require a separate approval.
 
-<div align="center">
+## License
 
-**AI-Radar**
-
-_Turning scattered AI information into structured knowledge._
-
-</div>
+[MIT](LICENSE).

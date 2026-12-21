@@ -1,455 +1,60 @@
-# 7. Mô hình dữ liệu (Data Model)
+# 07 · Mô hình dữ liệu
 
----
+SQLite lưu bản ghi nghiệp vụ. Qdrant chứa điểm vector liên kết theo ID bài. BM25 là chỉ mục từ khóa cục bộ có thể dựng lại từ SQLite. Để phục hồi đúng mốc cần cả bản sao SQLite, snapshot Qdrant tương thích và trạng thái xử lý. Không coi backup của một thành phần là backup toàn hệ thống.
 
-## 7.1 Tổng quan
+## Dữ liệu bài viết
 
-Mô hình dữ liệu (Data Model) định nghĩa cách dữ liệu được biểu diễn, chuyển đổi, lưu trữ và sử dụng xuyên suốt vòng đời của hệ thống AI-Radar.
+| Trường của [KnowledgeObject](../../app/models/knowledge_object.py) | Ý nghĩa |
+| --- | --- |
+| `id` | Mã bài trong kho, dùng để tra chi tiết, nối chỉ mục và kiểm tra trích dẫn |
+| `source_type`, `source_name`, `external_id` | Nguồn và định danh đầu vào. Hai trường đầu cũng xác định phạm vi đọc web |
+| `source_url`, `title`, `content_text` | URL nguồn, tiêu đề và văn bản đã chuẩn hóa |
+| `metadata` | [Kết quả trích xuất](../../app/models/metadata.py) gồm summary, topics, entities và relevance_score, lưu ở `metadata_json` |
+| `content_hash` | Dấu vết nội dung phục vụ đối chiếu thay đổi, khác với ID và khóa checkpoint |
+| `published_at`, `fetched_at` | Ngày công bố có thể thiếu. Digest dùng thời điểm thu thập khi cần |
+| `created_at`, `updated_at` | Vòng đời bản ghi trong kho |
+| `parser_version`, `normalizer_version`, `extractor_version` | Phiên bản từng bước xử lý, độc lập phiên bản phần mềm |
+| `github_stars` | Tùy chọn, số không âm nếu có |
 
-Khác với các hệ thống tổng hợp tin tức truyền thống, AI-Radar không xem bài viết gốc (Raw Article) là tài sản dữ liệu quan trọng nhất. Thay vào đó, toàn bộ dữ liệu sau khi thu thập sẽ được chuyển đổi thành một thực thể tri thức chuẩn hóa gọi là **Knowledge Object** trước khi được lưu vào Knowledge Base.
+[Lược đồ SQLite](../../app/storage/knowledge/schema.py) có thêm `deleted_at`. Mọi truy vấn công khai phải loại bản ghi đã xóa mềm. Các trường vector tùy chọn trong model không thay thế collection. ID nguồn và hash có chỉ mục tra cứu, không tự suy ra ràng buộc UNIQUE.
 
-Đây là một trong những quyết định thiết kế quan trọng nhất của hệ thống.
+## Quan hệ nghiệp vụ
 
-Việc chuẩn hóa dữ liệu theo hướng Knowledge-Centric mang lại nhiều lợi ích:
-
-- Chuẩn hóa dữ liệu đến từ nhiều nguồn khác nhau.
-- Loại bỏ thông tin dư thừa hoặc ít giá trị.
-- Cải thiện chất lượng Semantic Retrieval.
-- Giảm số lượng token khi xây dựng Prompt cho LLM.
-- Cho phép nhiều thành phần trong hệ thống tái sử dụng cùng một nguồn tri thức.
-
-Trong toàn bộ AI-Radar, **Knowledge Object** được xem là nguồn dữ liệu chuẩn (Single Source of Truth).
-
----
-
-## 7.2 Mô hình miền dữ liệu (Domain Model)
-
-AI-Radar không được thiết kế theo mô hình cơ sở dữ liệu quan hệ (Relational Database).
-
-Thay vào đó, dữ liệu được tổ chức theo các thực thể (Domain Entities), phản ánh đúng vòng đời của tri thức trong hệ thống.
-
-```
-                Raw Article
-                     │
-                     ▼
-            Knowledge Object
-                     │
-         ┌───────────┴────────────┐
-         ▼                        ▼
-Embedding Record          Daily Digest
-         │
-         ▼
- Qdrant Knowledge Base
+```mermaid
+flowchart TD
+  A["accounts"] --> S["web_sessions"]
+  A --> F["account_feedback"]
+  A --> Q["chat_quota"]
+  K["knowledge_objects"] --> F
+  K --> C["content_analyses"]
+  K --> I["importance_scores"]
+  C --> D["daily_digests"]
+  I --> D
+  T["intelligence_documents"] --> D
+  D --> R["digest_reviews"]
+  D --> N["notification_deliveries"]
 ```
 
-Mối quan hệ giữa các thực thể được mô tả như sau:
-
-- Một **Raw Article** sau khi được xử lý sẽ tạo ra một **Knowledge Object**.
-- Mỗi **Knowledge Object** sẽ sinh ra một **Embedding Record**.
-- Embedding cùng Metadata sẽ được lưu vào **Qdrant**.
-- Daily Digest sẽ được tạo từ tập hợp các Knowledge Object thay vì từ bài viết gốc.
-
-Thiết kế này giúp toàn bộ hệ thống luôn làm việc trên dữ liệu đã được chuẩn hóa.
-
----
-
-# 7.3 Raw Article Model
-
-## Mục đích
-
-Raw Article đại diện cho dữ liệu vừa được thu thập từ Internet.
-
-Đây chỉ là dữ liệu tạm thời trong quá trình xử lý và **không được xem là dữ liệu lâu dài của hệ thống**.
-
-Raw Article chỉ tồn tại trong Knowledge Update Pipeline.
-
-Sau khi hoàn thành việc xây dựng Knowledge Object, dữ liệu này sẽ được loại bỏ.
-
----
-
-## Thuộc tính
-
-| Thuộc tính | Ý nghĩa |
-|------------|----------|
-| title | Tiêu đề bài viết |
-| content | Nội dung đầy đủ |
-| author | Tác giả (nếu có) |
-| url | Liên kết bài viết |
-| source | Nguồn dữ liệu |
-| published_at | Thời gian phát hành |
-| language | Ngôn ngữ |
-| fetched_at | Thời điểm hệ thống thu thập |
-
----
-
-## Vòng đời
-
-```
-Fetcher
-
-↓
-
-Raw Article
-
-↓
-
-Knowledge Processing
-
-↓
-
-Discard
-```
-
-Raw Article không bao giờ được đưa trực tiếp vào Qdrant.
-
-Đây là một quyết định thiết kế nhằm đảm bảo Knowledge Base chỉ chứa tri thức đã được chuẩn hóa.
-
----
-
-# 7.4 Knowledge Object Model
-
-## Mục đích
-
-Knowledge Object là thực thể quan trọng nhất của AI-Radar.
-
-Đây là kết quả sau khi hệ thống:
-
-- làm sạch dữ liệu,
-- loại bỏ thông tin dư thừa,
-- tóm tắt nội dung,
-- trích xuất từ khóa,
-- phân loại chủ đề.
-
-Thay vì lưu toàn bộ bài viết gốc, AI-Radar chỉ lưu Knowledge Object.
-
-Toàn bộ các module phía sau như:
-
-- Daily Digest,
-- Semantic Retrieval,
-- Question Answering,
-
-đều làm việc trực tiếp với Knowledge Object.
-
----
-
-## Thuộc tính
-
-| Thuộc tính | Ý nghĩa |
-|------------|----------|
-| id | Mã định danh duy nhất |
-| title | Tiêu đề tri thức |
-| summary | Nội dung tóm tắt |
-| key_takeaways | Các ý chính quan trọng |
-| keywords | Từ khóa kỹ thuật |
-| topics | Chủ đề công nghệ |
-| source | Nguồn dữ liệu |
-| url | Liên kết bài viết |
-| published_at | Ngày phát hành |
-| created_at | Thời điểm tạo Knowledge Object |
-| importance_score | Mức độ quan trọng |
-| embedding_id | Mã Embedding tương ứng |
-
----
-
-## Giải thích một số thuộc tính
-
-### Summary
-
-Đây là phần tóm tắt do LLM sinh ra.
-
-Summary được sử dụng trong:
-
-- Daily Digest
-- Semantic Retrieval
-- Prompt Context
-
-Thay vì sử dụng toàn bộ bài viết.
-
----
-
-### Key Takeaways
-
-Đây là tập hợp các ý chính có giá trị nhất của bài viết.
-
-Ví dụ:
-
-- Mô hình OCR mới đạt SOTA.
-- Hỗ trợ nhận dạng đa ngôn ngữ.
-- Đã mã nguồn mở trên GitHub.
-
-Key Takeaways giúp LLM dễ dàng tổng hợp thông tin khi trả lời câu hỏi.
-
----
-
-### Topics
-
-Topics là tập hợp các chủ đề được chuẩn hóa.
-
-Ví dụ:
-
-- LLM
-- RAG
-- OCR
-- AI Agent
-- MCP
-- Computer Vision
-- MLOps
-
-Không sử dụng Tag tự do nhằm tránh việc cùng một chủ đề nhưng được đặt nhiều tên khác nhau.
-
----
-
-### Importance Score
-
-Đây là điểm đánh giá mức độ quan trọng của Knowledge Object.
-
-Thông tin này có thể được sử dụng để:
-
-- ưu tiên bài viết nổi bật,
-- xếp hạng Daily Digest,
-- lọc các bài viết ít giá trị.
-
----
-
-## Vòng đời
-
-```
-Raw Article
-
-↓
-
-Knowledge Builder
-
-↓
-
-Knowledge Object
-
-↓
-
-Embedding
-
-↓
-
-Qdrant
-
-↓
-
-Retriever
-
-↓
-
-Prompt Context
-
-↓
-
-Generated Answer
-```
-
-Knowledge Object là dữ liệu tồn tại lâu dài nhất trong hệ thống.
-
----
-
-# 7.5 Embedding Record
-
-## Mục đích
-
-Embedding Record biểu diễn Knowledge Object dưới dạng vector số.
-
-Embedding không phục vụ người dùng cuối mà chỉ phục vụ quá trình Semantic Search.
-
----
-
-## Thuộc tính
-
-| Thuộc tính | Ý nghĩa |
-|------------|----------|
-| knowledge_id | Knowledge Object liên kết |
-| vector | Vector Embedding |
-| embedding_model | Tên mô hình Embedding |
-| dimension | Kích thước vector |
-| created_at | Thời điểm tạo |
-
----
-
-## Lưu ý
-
-Embedding Record không chứa nghiệp vụ.
-
-Nó chỉ phục vụ việc tính toán độ tương đồng giữa các Knowledge Object.
-
-Việc tách Embedding khỏi dữ liệu nghiệp vụ giúp kiến trúc dễ dàng thay đổi mô hình Embedding trong tương lai.
-
----
-
-# 7.6 Thiết kế Qdrant Collection
-
-AI-Radar sử dụng **Qdrant** làm Vector Database.
-
-Qdrant chịu trách nhiệm lưu trữ:
-
-- Vector Embedding.
-- Metadata của Knowledge Object.
-
-Không lưu:
-
-- Raw Article.
-- HTML.
-- Nội dung đầy đủ của bài viết.
-
----
-
-## Collection
-
-```
-knowledge_base
-```
-
----
-
-## Payload
-
-Mỗi Vector sẽ đi kèm Metadata.
-
-| Trường | Ý nghĩa |
-|---------|----------|
-| id | Mã tri thức |
-| title | Tiêu đề |
-| summary | Nội dung tóm tắt |
-| keywords | Từ khóa |
-| topics | Chủ đề |
-| source | Nguồn dữ liệu |
-| url | Liên kết |
-| published_at | Ngày phát hành |
-| importance_score | Điểm quan trọng |
-
----
-
-## Vector
-
-Kích thước Vector phụ thuộc vào mô hình Embedding được lựa chọn.
-
-Do đó hệ thống không ràng buộc với một số chiều (Dimension) cố định.
-
-Điều này giúp AI-Radar dễ dàng thay đổi Embedding Provider trong tương lai mà không ảnh hưởng đến kiến trúc tổng thể.
-
----
-
-# 7.7 Daily Digest Model
-
-## Mục đích
-
-Daily Digest đại diện cho bản tin công nghệ được gửi tới người dùng theo lịch định kỳ.
-
-Thay vì sinh lại từ đầu nhiều lần, Digest có thể được tái tạo từ các Knowledge Object đã tồn tại.
-
----
-
-## Thuộc tính
-
-| Thuộc tính | Ý nghĩa |
-|------------|----------|
-| date | Ngày tạo Digest |
-| generated_at | Thời điểm sinh |
-| knowledge_ids | Danh sách Knowledge Object |
-| summary | Nội dung tổng hợp |
-| top_topics | Các chủ đề nổi bật |
-
----
-
-# 7.8 Message Model
-
-## Mục đích
-
-Message Model mô tả cấu trúc logic của tin nhắn gửi tới người dùng.
-
-Model này độc lập với nền tảng triển khai (Zalo, Telegram, Discord,...).
-
-Điều này giúp hệ thống dễ dàng mở rộng thêm các kênh thông báo trong tương lai.
-
----
-
-## Thuộc tính
-
-| Thuộc tính | Ý nghĩa |
-|------------|----------|
-| title | Tiêu đề |
-| body | Nội dung |
-| references | Danh sách liên kết tham khảo |
-| timestamp | Thời điểm gửi |
-
----
-
-# 7.9 Vòng đời dữ liệu (Data Lifecycle)
-
-Dữ liệu trong AI-Radar luôn tuân theo một vòng đời cố định.
-
-```
-Raw Article
-
-↓
-
-Knowledge Object
-
-↓
-
-Embedding
-
-↓
-
-Qdrant
-
-↓
-
-Retriever
-
-↓
-
-Prompt Context
-
-↓
-
-Generated Answer
-```
-
-Trong toàn bộ quá trình này:
-
-- Raw Article chỉ tồn tại trong Pipeline cập nhật tri thức.
-- Prompt Context chỉ tồn tại trong thời gian tạo câu trả lời.
-- Knowledge Object và Embedding là hai thực thể được lưu trữ lâu dài.
-
-Việc phân chia rõ vòng đời của từng loại dữ liệu giúp giảm dung lượng lưu trữ và đơn giản hóa quá trình bảo trì hệ thống.
-
----
-
-# 7.10 Kiểm tra tính hợp lệ của dữ liệu
-
-Để đảm bảo chất lượng của Knowledge Base, mọi Knowledge Object phải vượt qua bước kiểm tra trước khi được lưu vào Qdrant.
-
-Các trường bắt buộc bao gồm:
-
-- Title
-- Summary
-- Source
-- URL
-- Topics
-
-Nếu thiếu bất kỳ trường quan trọng nào, Knowledge Object sẽ bị loại bỏ và không thực hiện bước Embedding.
-
-Điều này giúp ngăn chặn các dữ liệu không đầy đủ hoặc có chất lượng thấp làm ảnh hưởng đến quá trình Semantic Retrieval.
-
----
-
-# 7.11 Tổng kết
-
-Chương này đã mô tả mô hình dữ liệu cốt lõi của AI-Radar theo hướng **Knowledge-Centric**.
-
-Thay vì lưu trữ toàn bộ bài viết gốc, hệ thống chuyển đổi chúng thành các Knowledge Object chuẩn hóa, sau đó tạo Embedding và lưu vào Qdrant để phục vụ Semantic Retrieval.
-
-Thiết kế này giúp:
-
-- Chuẩn hóa dữ liệu từ nhiều nguồn.
-- Giảm chi phí xử lý của LLM.
-- Tăng khả năng tái sử dụng tri thức.
-- Đơn giản hóa việc mở rộng hệ thống trong tương lai.
-
-Mô hình dữ liệu này cũng là nền tảng cho các chương tiếp theo, đặc biệt là **Module Design**, nơi sẽ mô tả cách từng thành phần của hệ thống tạo ra, xử lý và sử dụng các thực thể dữ liệu đã được định nghĩa trong chương này.
+Sơ đồ biểu diễn quan hệ logic. Một số đầu vào được đóng gói thành snapshot JSON, nên không phải mọi cạnh đều có khóa ngoại.
+
+| Nhóm bảng | Vai trò và vòng đời |
+| --- | --- |
+| `content_analyses`, `cross_source_groups`, `discovered_patterns`, `pattern_snapshots` | Kết quả từng bài, nhóm và lịch sử mẫu. Giữ ID nguồn để đối chiếu |
+| `trend_runs`, `trend_snapshots`, `importance_scores` | Các lượt tính xu hướng và điểm quan trọng. Điểm quan trọng khác độ liên quan trong metadata |
+| `insight_runs`, `insights`, `intelligence_documents` | Insight, bằng chứng và tài liệu tổng hợp dùng làm đầu vào bản tin |
+| `daily_digests`, `digest_reviews` | Nội dung theo ngày và dấu vân tay riêng của bản được duyệt. Xác minh lại [trước khi hiển thị](../../app/services/identity/reviews.py) |
+| `accounts`, `identity_state`, `web_sessions`, `account_challenges`, `identity_limits` | Danh tính, trạng thái kích hoạt, phiên, mã dùng một lần và hạn mức. Xem [schema](../../app/storage/knowledge/identity_schema.py) |
+| `account_feedback`, `chat_quota` | Khóa theo tài khoản và bài hoặc ngày UTC. Phiếu cá nhân không ghi đè điểm dùng chung |
+| `security_events`, `security_changes` | Dấu vết thay đổi và kết quả. Hạn chế quyền xem, dọn theo đợt |
+| `subscribers`, `account_delivery_preferences`, `account_suppression` | Địa chỉ, đồng ý nhận và điều kiện chặn. Không tái kích hoạt chỉ vì restore bản cũ |
+| `email_deliveries`, `email_events`, `notification_deliveries`, `notification_pauses`, `zalo_events` | Lịch sử gửi, phản hồi, trạng thái kênh và chống trùng |
+| `llm_logs` | Dữ liệu phục vụ báo cáo sử dụng. Bảo vệ toàn bộ DB kể cả khi chỉ xuất tổng số |
+
+Một số bảng được tạo khi kích hoạt tính năng tương ứng. Khi chuyển chế độ, dùng [quy trình tài khoản](../Accounts.md) để đưa `user_feedback` về đúng chủ. Không tự sao chép bảng hoặc sửa cờ kích hoạt.
+
+## Vòng đời chỉ mục
+
+1. Ghi và kiểm tra bài theo ID. Khi xử lý lại, phân biệt cập nhật với bản ghi trùng nội dung.
+2. Dùng cùng cấu hình embedding cho tài liệu và truy vấn. Vector đi vào collection `knowledge_objects`. BM25 dùng dữ liệu văn bản và metadata cục bộ.
+3. Hạn chế ứng viên theo SQLite khi đọc. Một điểm vector tồn tại không chứng minh bài còn công khai.
+4. Nếu đồng bộ một phần, kiểm tra số lượng **và** ID mẫu ở từng kho. [Khôi phục trên đích mới](../Operations/BackupRestore.md) rồi kiểm tra lại quyền, phiên, snapshot và lịch.

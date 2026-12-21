@@ -30,6 +30,10 @@ Use a separate Linux recovery host, private app volume and fresh Qdrant
 ```
 
 3. In the isolated one-shot app environment run the read-only check first.
+   The [entrypoint](../../docker/entrypoint.sh) has no restore subcommand.
+   Use an isolated Python environment with the release requirements, or override
+   the entrypoint with Python and mount the private workspace at the exact
+   absolute path visible to the process. Keep the target outside live volumes.
 
 ```bash
 python -m scripts.restore --manifest "$RADAR_RESTORE_ROOT/control.json" --target "$RADAR_RESTORE_ROOT/recovered" --dry-run
@@ -62,8 +66,8 @@ python -m scripts.restore --manifest "$RADAR_RESTORE_ROOT/control.json" --target
    capture before enabling affected features. Keep delivery off if uncertain.
 7. Rebuild BM25 at first isolated startup. Recheck article and vector IDs,
    counts, fresh login, old sessions and codes, two reader profiles, hybrid
-   results and admin access. Run verify_deployment, production_check and
-   verify_production. Traffic and delivery require separate decisions.
+   results and admin access. Repeat the [deployment checks](../Deployment.md#validation-from-the-private-edge),
+   [production checks](ProductionChecklist.md) and [candidate verification](Runbook.md#candidate-verification). Traffic and delivery require separate decisions.
 
 ## Retention
 

@@ -1,6 +1,9 @@
-# AI-Radar on a local Docker host
+# Docker installation and private deployment
 
-Use this guide for an isolated installation on Linux containers. The web proxy
+For a first local run, use the default Compose file. For an approved HTTPS host,
+skip to [private deployment](#private-https-deployment) and the [runbook](Operations/Runbook.md).
+
+Use the local steps for an isolated installation on Linux containers. The web proxy
 listens on the host loopback address. This profile does not provide production
 TLS, public registration or external delivery. Keep the Netlify sample site
 separate. The API and scheduler run together. Do not run another writer against
@@ -37,7 +40,8 @@ if ($LASTEXITCODE -ne 0 -or $key.Length -lt 32) { throw "Key generation failed" 
 Remove-Variable key
 ```
 
-Keep this file private. The ASCII example contains no account data. Save as
+Keep this file private. For a passive preview, set `ACQUISITION_SCHEDULE_ENABLED=false`
+in .env.container **before** starting the app. The ASCII example contains no account data. Save as
 UTF-8 without BOM if adding non-ASCII source names. Choose exact reviewed pairs
 for WEB_PUBLIC_SOURCES, for example
 `[{"source_type":"rss","source_name":"Example"}]`. The default empty list hides
@@ -74,13 +78,16 @@ and recreate app and proxy together. Use the same port in the browser.
 ```powershell
 docker compose run --rm --no-deps app update --dry-run
 docker compose run --rm --no-deps app digest --dry-run
-docker compose run --rm --no-deps -T app mcp
 ```
 
-The two dry runs should report their plan. MCP is disabled in this profile.
+The two dry runs should report their plan. MCP is disabled in this profile. Use a [separate read-only process](API.md#mcp-chỉ-đọc) on an approved snapshot.
 Batch commands have no HTTP probe. Do not supply passwords on the command line.
 The scheduler can fetch sources at the configured time even with no web traffic.
 Acquisition at startup, notifications, account email and sending digests are off.
+
+The scheduled job is enabled by default in
+the local profile. The production example explicitly disables it. The base
+Compose file forces digest and delivery off even when the env file differs.
 
 Set provider options in .env.container before scheduling real work. Ollama on
 the laptop is not the container's localhost. Use a reachable private endpoint
@@ -168,10 +175,13 @@ issue reports. This profile is for local evaluation. Public TLS, mail validation
 off-host backup automation and authenticated production Qdrant belong to the
 deployment stage.
 
-## S33 isolated deployment
+## Private HTTPS deployment
 
 Use Linux, Compose 2.24.4 or newer, Python 3.12 with the project requirements,
-OpenSSL, jq, GnuPG and util-linux. The host never builds images. Provision a
+OpenSSL, jq, GnuPG and util-linux. Use [the production example](../.env.production.example)
+and the [validation policy](../scripts/validate_deployment.py). An empty
+WEB_PUBLIC_SOURCES is a safe starting point but validation requires at least
+one approved pair. The host never builds images. Provision a
 clean, read-only checkout per SHA under `/srv/ai-radar/<sha>`, a stable project
 name `ai-radar` and a private persistent `/var/lib/ai-radar-deploy` directory.
 Use separate machines and approval keys for staging and production. Never expose
@@ -184,8 +194,10 @@ and a root-owned forced command. Docker privileges are effectively host control.
    `registry`, `staging`, `production`. Only allow trusted refs. Set environment
    variable DEPLOY_HOST and secrets DEPLOY_KEY and DEPLOY_KNOWN_HOSTS from an
    independently checked host key. No deployment key belongs in a PR or image.
-2. After Container validation succeeds, dispatch Approved deployment on the
-   tested branch with tier staging and its exact SHA. Leave tag and staging_run
+2. Require a successful Container validation from a push or manual dispatch
+   for the exact SHA. A pull request run alone cannot satisfy this gate.
+   Dispatch Approved deployment on the
+   tested branch (`feature/deployment`, `develop` or `main`) with tier staging and its exact SHA. Leave tag and staging_run
    empty. The registry job builds two multi-platform indexes. Save the staged-pair
    artifact and compare each platform digest and revision before approval.
 3. Operators install a reviewed copy of deploy/receive.sh outside the checkout,

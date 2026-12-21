@@ -1,7 +1,7 @@
 # Private deployment rehearsal and recovery
 
 Start with [the deployment guide](../Deployment.md). Keep the demo separate.
-S33 supports a single isolated Linux host per environment, synthetic data only.
+The rehearsal uses a single isolated Linux host per environment, synthetic data only.
 Do not open public registration, mail, digest, MCP or external ingress.
 
 ## Prepare
@@ -44,7 +44,7 @@ Do not open public registration, mail, digest, MCP or external ingress.
    Stop ingress, external workers, scheduled writers, cron and one-shot commands.
    Export RADAR_ISOLATED=yes only after confirming that isolation. For existing
    native data freeze and back up **before** moving it to Docker, following
-   the S32 volume guide. Keep that verified pre-migration copy off the host.
+   the [volume transfer guide](../Deployment.md#transfer-or-upgrade-without-overwriting-the-source). Keep that verified pre-migration copy off the host.
 2. For a first installation or migration use `deploy/deploy.sh --prepare`.
    For a routine upgrade with activated accounts use `deploy/deploy.sh --upgrade`.
    Never use the dev override. Run all offline operations from the approved
@@ -97,7 +97,8 @@ Compare the encrypted checksum against the independent record as well.
 Keep seven daily and four weekly recovery points and an independent known-good
 copy. Monitor local Qdrant snapshot storage. Prune only verified redundant
 snapshots under maintenance. BM25 is derived from SQLite and rebuilt without
-a stale index. No database restore command is enabled before T286.
+a stale index. The pipe above verifies the archive only. For recovery use a trusted manifest,
+a fresh target and the [isolated restore procedure](BackupRestore.md).
 
 With matching schema and unchanged embedding configuration, use
 `deploy/rollback.sh --dry-run` then `deploy/rollback.sh` from a trusted checkout. Keep the approved checkout, Compose files, release manifest and private environment unchanged for rollback.
@@ -106,28 +107,32 @@ downtime. If schema differs, backups fail or no approved predecessor exists,
 remain isolated and escalate for approved recovery. Native 0.8.0 may only
 open its own compatible frozen data.
 
-## Operating gates and S34
+## Operating gates
 
 Keep one application replica and one scheduler owner. Both CI preview jobs are
 manual dry-runs. Keep acquisition disabled for fixtures. To arm the persistent
 scheduler, explicitly enable ACQUISITION_SCHEDULE_ENABLED after reviewing
-sources, budgets, lock ownership and state storage. Observe a scheduled job
+sources, budgets, lock ownership and state storage. The current production
+allowlist excludes native feed lists and discovery flags. Verify how the source
+registry is populated before expecting new articles. Observe a scheduled job
 with no web traffic and verify no duplicate after restart.
 
-Registration and delivery remain blocked until isolated inbox verification,
-reset, signed callbacks, suppression, unsubscribe, disabled tracking, public
-URL, consent, edition approval and duplicate prevention pass. A local mock
+The [deployment validator](../../scripts/validate_deployment.py) rejects registration,
+mail, callbacks, digest, Zalo and MCP in this profile. Any future rollout of
+these capabilities needs a separately reviewed policy. Test delivery to an isolated
+inbox, password reset, callback credentials, suppression, unsubscribe, disabled
+tracking, public URL, consent, edition approval and duplicate prevention. A local mock
 does not prove delivery. Stop sending on any callback or suppression anomaly.
 
 Record SHA, platform, Compose version, image digests, schema, counts,
 encrypted backup digest, liveness, HTTPS, role results, timings, incidents,
 excluded checks and approver. Do not record credentials, tokens or cookies.
-At T279 run the Admin metrics check and readiness test while stopping Qdrant
+On isolated staging run the Admin metrics check and readiness test while stopping Qdrant
 and after recovery (503 then 200). Verify log redaction before using real data.
 
 ## Candidate verification
 
-Run from the protected checkout using the plan in ProductionChecklist.md.
+Run from the protected checkout using the plan in the [production checklist](ProductionChecklist.md).
 The default command reads the public bundle, health, readiness and one approved article.
 Add --after-deploy only immediately after switching images. Only liveness
 and readiness GETs can retry twice. Retain first and final status codes.
@@ -138,8 +143,8 @@ python -m scripts.verify_production --manifest .deploy/release.json --base-url "
 ```
 
 On the isolated staging origin only, set RADAR_STAGING_ORIGIN and supply
-RADAR_TEST_USER_EMAIL, RADAR_TEST_USER_PASSWORD, the corresponding USER_B
-and ADMIN pairs via the private environment. Prepare a useful rating for
+RADAR_TEST_USER_EMAIL, RADAR_TEST_USER_PASSWORD, RADAR_TEST_USER_B_EMAIL,
+RADAR_TEST_USER_B_PASSWORD, RADAR_TEST_ADMIN_EMAIL and RADAR_TEST_ADMIN_PASSWORD via the private environment. Prepare a useful rating for
 User A, no rating for B and an unpublished digest date. Set synthetic true,
 private_digest (ISO date) and a bounded query matching the public sample in
 verification.json. Use --synthetic for the role checks. Keep embedding on the

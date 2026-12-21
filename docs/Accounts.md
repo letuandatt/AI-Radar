@@ -1,8 +1,16 @@
-# Operating accounts in 0.8.0
+# Accounts and access
 
-This is an opt-in, single-host release. Keep the listener on loopback. Registration
-and account mail start closed. The static demo uses fictional accounts. Use an
-isolated staging host before considering Internet access.
+Use this procedure on a native installation. For Docker use the [container
+bootstrap](Deployment.md) or [private HTTPS runbook](Operations/Runbook.md)
+with the matching volume. Keep the API on loopback. Never reuse an installation
+key, cookie, backup or credential in a public demo.
+
+| Starting point | Next step |
+| --- | --- |
+| Local Basic or no sign-in | Stay on legacy for a private operator, or migrate once using the steps below |
+| New SQLite database | Initialize, bootstrap one Admin and activate even with zero feedback |
+| Activated accounts from 0.8.0 | Keep accounts mode, owner, keys and storage. Follow steps 1–2 to verify the backup, then step 5. Skip initialization, bootstrap and migration |
+| Static mock | Open `/login` directly with fictional input. No real sessions or privileges are created |
 
 ## Install or upgrade
 
@@ -11,8 +19,8 @@ isolated staging host before considering Internet access.
    SQLITE_PATH in .env and the OS environment. Restrict the database directory,
    backups and .env files to the operator. Keep them outside Git, web assets,
    CI and shared folders.
-2. Stop the API, scheduler, workers, CLI jobs and MCP writers. Record the
-   0.7.1 code revision, Basic settings, counts of knowledge_objects and
+2. Stop the API, scheduler, workers, CLI jobs and MCP processes. Record the
+   installed code revision, Basic settings, counts of knowledge_objects and
    user_feedback and a list of existing suppression decisions. For a new
    installation with a missing database run `python -m scripts.manage_accounts init-repository`.
    For an upgrade run `python -m scripts.manage_accounts backup --output /private/legacy.db`
@@ -39,7 +47,7 @@ python -m scripts.manage_accounts backup --output /private/after-transfer.db
    Clear both Basic fields. Generate WEB_CSRF_SECRET locally with
    `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Never share it.
    Allow only explicitly reviewed pairs in WEB_PUBLIC_SOURCES. Empty hides all
-   sources from guests and regular readers. See the [permission matrix](API.md).
+   sources from guests and regular readers. See the [permission matrix](API.md#danh-mục-http).
 6. Run `python -m app.main` and then `npm --prefix web run dev` in a second
    terminal. The full application runs scheduled work too. Visit
    http://127.0.0.1:5173/ in a private window. Check public stories as a guest,
@@ -50,6 +58,11 @@ python -m scripts.manage_accounts backup --output /private/after-transfer.db
    exact browser origin. A failed API call keeps the reader closed.
 
 ## Mail and proxy staging
+
+**The current protected deployment profile requires account mail, registration
+and callbacks to stay disabled.** These are application prerequisites for a
+separate approved test environment. Changing the flags in .env.production
+will fail [deployment validation](../scripts/validate_deployment.py).
 
 Use a single real HTTPS origin, one exact WEB_ALLOWED_HOSTS entry, matching
 WEB_ORIGINS and WEB_PUBLIC_ORIGIN, and WEB_TRUSTED_PROXY=true. Restrict access
@@ -96,11 +109,16 @@ a clean location. Never open the upgraded database with the old binary.
 Recheck counts, Basic access and reading before restarting jobs. Later writes
 do not replay automatically. Reconcile changes manually before enabling sends.
 
-## Handoff
+## Handoff for the 1.0.0 candidate
 
-- S32 should persist SQLite and WAL together, keep secrets outside images and
-  test SPA fallback for account links.
-- S33 should verify the HTTPS proxy, cookie scope, real mail and callbacks in staging.
-- S34 should monitor failures, queues, quota and lock contention without email,
-  account identifiers, credentials or token labels.
-- S35 should rehearse isolated restore, key rotation and rollback before launch.
+For a first move from native 0.8.0, retain the stopped original and its
+matching SQLite snapshot, Qdrant snapshot, configuration and code together.
+If rollback is needed, isolate the new stack and restore the matching
+0.8.0 set. The pre-bootstrap legacy rollback above applies only to an actual
+legacy migration. Reconcile intervening writes before resuming delivery.
+
+Verify the [session boundary](API.md#phiên-và-tài-khoản) after every restore.
+Check that old sessions fail, a public and an internal article have the right
+visibility, votes remain separate for two readers and only the Admin can open
+the directory. Capture [incident evidence](Operations/IncidentMatrix.md)
+without addresses, cookies or one-time links.

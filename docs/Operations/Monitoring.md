@@ -8,7 +8,7 @@ JSONL and delivery ledgers remain independent evidence. Restart, rotation, retri
 of a report or truncated files cannot replay an event into the HTTP registry.
 Compare snapshots from the same process only. A decrease signals a possible reset.
 
-The source of truth is SCHEMA in app/core/metrics.py. Each series uses sorted
+See [SCHEMA](../../app/core/metrics.py) for metric names and dimensions. Each series uses sorted
 key=value pairs. Unknown values collapse to other. Unknown names and wrong
 metric types are rejected. The series limit is the smaller of the product
 of the declared domains including other and 4096 per metric. A new series
@@ -58,7 +58,7 @@ intervals when estimating percentiles. Raw latency samples are never retained.
   Disabled services remain disabled. Keep registration, account mail, digest,
   MCP, Zalo and third-party delivery off in the rehearsal.
 - On private staging only, supply the disposable Admin environment described
-  in Deployment.md and run the HTTPS verifier with --compose --metrics --json.
+  in [Deployment](../Deployment.md) and run the HTTPS verifier with --compose --metrics --json.
   The native CI rehearsal uses an isolated project and checks immutable local
   image IDs and revision labels. Only a promoted deployment proves GHCR digests.
   The verifier rejects degraded readiness as a release gate.
@@ -72,11 +72,11 @@ X-Request-ID or a batch run_id. Keep event codes, timestamps and aggregate
 numbers only. Never paste raw SDK traces or incoming headers into a ticket.
 HTTP IDs are independent of security_events.request_id. Audit records are
 read through audit.read. Each audit insert removes at most 100 entries older
-than 90 days. Monitor audit_retention_backlog and verify retention at T286.
+than 90 days. Monitor audit_retention_backlog and check [retention](BackupRestore.md#retention).
 Batch JSONL stores selected aggregates only. Explicit analysis reports and
 backups remain private data. Treat log access separately from Admin access.
 
-## S35 observation window
+## Observation window
 
 Use the same SHA, platform, volume set and model throughout each window.
 Report native hardware and emulation separately. Record UTC start, end and

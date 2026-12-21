@@ -1,82 +1,20 @@
-# 5. Design Philosophy
+# 05 · Yêu cầu và nghiệm thu chức năng
 
-Toàn bộ hệ thống được xây dựng dựa trên năm nguyên tắc cốt lõi.
+Các mã dưới đây nhóm hành vi để tra cứu. Cột cuối chỉ đến nơi xác minh khi thay đổi sản phẩm.
 
-## 5.1 Simplicity First
+| Nhóm | Hành vi phải giữ | Bằng chứng trong repo |
+| --- | --- | --- |
+| Nguồn | Cấu hình nguồn độc lập, báo kết quả từng nguồn và giới hạn đầu vào xử lý | [Fetcher tests](../../tests/fetchers), [pipeline tests](../../tests/pipelines) |
+| Bản ghi | Giữ nguồn, hash, thời gian và phiên bản xử lý. Chỉ trả bản ghi còn hiệu lực | [Storage](../../tests/storage), [mô hình](07_Data_Model.md) |
+| Tìm kiếm | Áp giới hạn ID trước khi xếp hạng. Từ chối vector và hybrid với Guest | [Routes](../../app/api/v1/routes.py), [API tests](../../tests/api) |
+| QA | Cho phép ghim bài được đọc. Chặn nguồn lạ, trả trạng thái thiếu bằng chứng hoặc lỗi rõ ràng | [QA](../../tests/services/qa), [prompt tests](../../tests/prompts) |
+| Tài khoản | Khách đọc trước. Dữ liệu cá nhân gắn với phiên hiện tại. Thu hồi quyền có hiệu lực tại backend | [Identity](../../app/services/identity), [accounts](../Accounts.md) |
+| Digest | Chọn ngày UTC đã kết thúc để gửi. Bảo toàn bản lưu và đối soát giao nhận trước khi thử lại | [Generator](../../app/services/digest/generator.py), [publication](../../app/services/notification/digest.py) |
+| Kênh ngoài | Xác thực callback riêng, kiểm tra đồng ý nhận và quyền nguồn MCP | [Tích hợp](../../tests/integrations), [MCP](../../tests/mcp) |
+| Vận hành | Phát hiện lỗi phụ thuộc, bảo vệ backup, vô hiệu hóa phiên phục hồi và xác minh lại | [Deployment tests](../../tests/deployment), [smoke v1](../../tests/e2e/test_v1_smoke.py) |
 
-Hệ thống chỉ sử dụng những thành phần thực sự cần thiết.
+## Kịch bản nghiệm thu quyền
 
-Mỗi công nghệ được đưa vào đều phải giải thích được lý do tồn tại.
+Chuẩn bị một bài công khai, một bài nội bộ, hai User và một Admin trên staging. Dùng cookie jar riêng cho từng người. So sánh kết quả Guest và User với cùng truy vấn. Xác minh Admin đọc được cả hai bài, User A giữ đánh giá riêng, User B chưa đánh giá. Thu hồi phiên và xác nhận thao tác tiếp theo bị từ chối. Lặp lại sau khi phục hồi.
 
-Không bổ sung thành phần chỉ vì xu hướng hoặc để tăng số lượng công nghệ trong dự án.
-
----
-
-## 5.2 AI Only Where AI Adds Value
-
-LLM là thành phần có chi phí cao nhất.
-
-Do đó AI chỉ được sử dụng ở các bước mà thuật toán truyền thống khó thực hiện.
-
-Ví dụ:
-
-* tóm tắt,
-* phân loại,
-* trích xuất keyword,
-* trả lời câu hỏi.
-
-Các công việc như:
-
-* crawl,
-* parse,
-* retry,
-* deduplicate,
-* scheduling
-
-được thực hiện bằng các thuật toán thông thường.
-
-Điều này giúp giảm đáng kể chi phí vận hành.
-
----
-
-## 5.3 Knowledge-centric Architecture
-
-Thay vì coi bài báo là đơn vị lưu trữ, AI-Radar coi tri thức đã được xử lý là đơn vị trung tâm.
-
-Mỗi Knowledge Object đại diện cho một mảnh tri thức độc lập.
-
-Toàn bộ hệ thống, từ Daily Digest đến RAG, đều làm việc trên Knowledge Object thay vì dữ liệu thô.
-
-Đây là quyết định kiến trúc quan trọng nhất của dự án.
-
----
-
-## 5.4 Loose Coupling
-
-Mỗi module chỉ chịu trách nhiệm cho một chức năng.
-
-Fetcher không biết Vector Database hoạt động như thế nào.
-
-Vector Database không biết Notification Service.
-
-Notification Service không biết Retriever.
-
-Việc tách biệt trách nhiệm giúp hệ thống dễ kiểm thử, dễ mở rộng và dễ bảo trì.
-
----
-
-## 5.5 Extensibility
-
-Ngay từ đầu, hệ thống được thiết kế để có thể mở rộng mà không phải thay đổi kiến trúc cốt lõi.
-
-Ví dụ:
-
-* thay Groq bằng OpenRouter,
-* thay Chroma bằng Qdrant,
-* thay Zalo bằng Telegram,
-* thêm nguồn RSS mới,
-* thêm Dashboard,
-
-đều chỉ ảnh hưởng đến một số module cụ thể thay vì toàn bộ hệ thống.
-
----
+[Hướng dẫn diễn tập](../Operations/Runbook.md#candidate-verification) · [Yêu cầu phi chức năng](10_Non_Functional_Requirements.md)

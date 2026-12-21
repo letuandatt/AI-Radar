@@ -1,39 +1,11 @@
-# Runtime View
+# Luồng khi chạy
 
-Runtime View mô tả hành vi của AI-Radar trong quá trình thực thi.
+Để phân tích một sự cố, xác định lần đầu tiên dữ liệu hoặc quyền khác với kỳ vọng. Các trang sau tách thu thập, chỉ mục, truy xuất, trả lời và xuất bản.
 
-View này tập trung vào các pipeline, luồng dữ liệu và sự phối hợp giữa các thành phần của hệ thống.
+- [Thu thập và cập nhật kho](knowledge_update_pipeline.md)
+- [Dòng dữ liệu và tính nhất quán](data_flow.md)
+- [Từ câu hỏi đến trích dẫn](question_answering_pipeline.md)
+- [Bản tin theo ngày UTC](daily_digest_pipeline.md)
+- [Các tương tác theo thời gian](sequence_diagrams.md)
 
----
-
-# Documents
-
-| Document | Description |
-|-----------|-------------|
-| `knowledge_update_pipeline.md` | Runtime của Knowledge Update Pipeline. |
-| `daily_digest_pipeline.md` | Runtime của Daily Digest Pipeline. |
-| `question_answering_pipeline.md` | Runtime của Question Answering Pipeline. |
-| `data_flow.md` | Luồng dữ liệu giữa các thành phần. |
-| `sequence_diagrams.md` | Các Sequence Diagram của hệ thống. |
-
----
-
-# Reading Order
-
-```text
-Knowledge Update Pipeline
-            │
-            ▼
-Daily Digest Pipeline
-            │
-            ▼
-Question Answering Pipeline
-            │
-            ▼
-Data Flow
-            │
-            ▼
-Sequence Diagrams
-```
-
-Sau khi hoàn thành Runtime View, tiếp tục đọc **Operations View**.
+[Kiến trúc](../README.md) · [Trung tâm tài liệu](../../README.md)
