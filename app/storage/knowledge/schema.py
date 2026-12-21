@@ -343,6 +343,14 @@ CREATE TABLE IF NOT EXISTS user_feedback (
 # All DDL statements in execution order
 # =============================================================================
 
+# A new ticket supersedes any in-flight write for the same canonical ID.
+PENDING_INDEX_UPDATES_DDL = """
+CREATE TABLE IF NOT EXISTS pending_index_updates (
+    ticket INTEGER PRIMARY KEY AUTOINCREMENT,
+    knowledge_id TEXT NOT NULL UNIQUE REFERENCES knowledge_objects(id) ON DELETE CASCADE
+);
+"""
+
 ALL_DDL_STATEMENTS: list[str] = [
     *NOTIFICATION_STATEMENTS,
     *ZALO_DDL,
@@ -367,6 +375,7 @@ ALL_DDL_STATEMENTS: list[str] = [
     IDX_CONTENT_ANALYSES_WINDOW_DDL,
     IDX_CONTENT_ANALYSES_CREATED_AT_DDL,
     KNOWLEDGE_OBJECTS_DDL,
+    PENDING_INDEX_UPDATES_DDL,
     IDX_IDENTITY_DDL,
     IDX_CONTENT_HASH_DDL,
     IDX_SOURCE_IDENTITY_DDL,

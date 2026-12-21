@@ -17,7 +17,7 @@ flowchart TD
 
 ## Các nhánh ghi có kết quả khác nhau
 
-[Processing](../../../app/pipelines/knowledge_update.py) xây assembler trên SQLite. [Manual Add](../../../app/services/knowledge/manual_add_service.py) gọi ApplicationService có các bước đồng bộ vector và BM25. Sau một batch, phải kiểm tra riêng chỉ mục và kết quả xếp hạng của bài mới. [Chi tiết](../03_Runtime/data_flow.md).
+[Processing](../../../app/pipelines/knowledge_update.py) ghi bài và yêu cầu cập nhật chỉ mục trong cùng giao dịch SQLite. Cuối lượt, [BatchIndexSync](../../../app/services/repository/index_sync.py) cập nhật BM25 và Qdrant. [Manual Add](../../../app/services/knowledge/manual_add_service.py) gọi ApplicationService có các bước đồng bộ vector và BM25. Sau một batch, phải kiểm tra riêng chỉ mục và kết quả xếp hạng của bài mới. [Chi tiết](../03_Runtime/data_flow.md).
 
 ## Các nhánh đọc có mục đích khác nhau
 

@@ -131,6 +131,8 @@ class TestUpdateKnowledgeEntrypoint:
             processing_result.objects_created = 0
             processing_result.objects_updated = 0
             processing_result.failed_objects = 0
+            processing_result.index_sync_failed = False
+            processing_result.objects_indexed = 0
             processing_result.skipped_objects = 0
             processing_result.filtered_objects = 0
             mock_pipeline = mock_acq.return_value

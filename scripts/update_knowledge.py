@@ -172,10 +172,12 @@ def main(argv: list[str] | None = None) -> int:
                         objects_created=processed.objects_created,
                         objects_updated=processed.objects_updated,
                         objects_failed=processed.failed_objects,
+                        objects_indexed=processed.objects_indexed,
+                        index_sync_failed=processed.index_sync_failed,
                         objects_skipped=processed.skipped_objects,
                         objects_filtered=processed.filtered_objects,
                     )
-                    partial = partial or processed.failed_objects > 0
+                    partial = partial or processed.failed_objects > 0 or processed.index_sync_failed
             run.set(stage="analysis")
             logger.info("Stage analysis: content -> cross-source -> patterns")
             service = create_analysis_service(initializer, chain)

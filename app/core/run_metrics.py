@@ -26,6 +26,7 @@ logger = get_logger(__name__)
 NUMERIC_FIELDS = frozenset(
     """
 articles_fetched articles_after_dedup articles_selected objects_created objects_updated
+objects_indexed index_sync_failed
 objects_failed objects_skipped objects_filtered sources_total sources_ok sources_failed
 llm_calls llm_tokens llm_cost_usd group_days pattern_days accepted skipped failed unknown
 not_configured content_analyzed groups_created patterns_created digest_sent

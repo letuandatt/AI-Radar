@@ -132,3 +132,17 @@ def test_invalid_arguments_never_initialize(runtime, args):
         main(args)
     assert error.value.code == 2
     runtime.init.assert_not_called()
+
+
+def test_failed_index_sync_reports_partial_without_losing_analysis(runtime, tmp_path):
+    path = tmp_path / "raw.json"
+    path.write_text("[]")
+    runtime.processor.return_value = ProcessingResult(
+        total_input=0, processing_duration=0, index_sync_failed=True
+    )
+    assert main(["--input-json", str(path)]) == 1
+    runtime.runner.assert_awaited_once()
+    metrics = json.loads(runtime.settings.run_metrics_path.read_text())["metrics"]
+    assert metrics["status"] == "partial"
+    assert metrics["index_sync_failed"] is True
+    assert metrics["objects_failed"] == 0

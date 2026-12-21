@@ -204,3 +204,12 @@ def test_knowledge_update_job_forwards_articles_to_processing(
     processing_pipeline.run_async.assert_awaited_once()
     args = processing_pipeline.run_async.await_args.args
     assert acquired_article in args[0]
+
+    # A later acquisition can be empty while a previous index write needs retry.
+    mock_result.articles.clear()
+    processing_pipeline.flush_indexes.side_effect = RuntimeError("offline")
+    assert registered_job.func() is False
+    processing_pipeline.flush_indexes.side_effect = None
+    processing_pipeline.flush_indexes.return_value = 1
+    assert registered_job.func() is True
+    processing_pipeline.run_async.assert_awaited_once()
