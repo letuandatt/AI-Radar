@@ -131,6 +131,8 @@ class TestUpdateKnowledgeEntrypoint:
             processing_result.objects_created = 0
             processing_result.objects_updated = 0
             processing_result.failed_objects = 0
+            processing_result.index_sync_failed = False
+            processing_result.objects_indexed = 0
             processing_result.skipped_objects = 0
             processing_result.filtered_objects = 0
             mock_pipeline = mock_acq.return_value
@@ -223,7 +225,7 @@ class TestSendDigestEntrypoint:
 
 
 class TestGitHubWorkflows:
-    """D2: workflows must run the entrypoints with secrets + dry-run first."""
+    """D2: ephemeral workflows must never start persistent jobs."""
 
     @staticmethod
     def _load_workflow(path: Path) -> dict:
@@ -240,19 +242,11 @@ class TestGitHubWorkflows:
         ]:
             data = self._load_workflow(base / name)
 
-            assert "schedule" in data["on"], f"{name}: missing schedule trigger"
-            assert "workflow_dispatch" in data["on"], f"{name}: missing manual trigger"
-            cron = data["on"]["schedule"][0]["cron"]
-            assert cron.split()[0] in {"30", "0"}  # minute field is explicit
-
-            job = data["jobs"][list(data["jobs"])[0]]
-            run_steps = [s.get("run", "") for s in job["steps"] if isinstance(s, dict)]
-            assert any("--dry-run" in r for r in run_steps), f"{name}: dry-run first"
-            assert any(script in r and "--dry-run" not in r for r in run_steps), (
-                f"{name}: real run of {script}"
-            )
-            assert "GROQ_API_KEY" in job["env"]
-            assert "secrets.GROQ_API_KEY" in str(job["env"]["GROQ_API_KEY"])
+            assert set(data["on"]) == {"workflow_dispatch"}
+            assert "secrets." not in str(data)
+            job = next(iter(data["jobs"].values()))
+            commands = [s["run"] for s in job["steps"] if script in s.get("run", "")]
+            assert commands == [f"python {script} --dry-run"]
             assert "checkout" in str(job["steps"][0])
             assert data["concurrency"]["group"] == group
 

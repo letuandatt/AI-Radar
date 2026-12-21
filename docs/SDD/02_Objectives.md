@@ -1,33 +1,16 @@
-# 2. Objectives
+# 02 · Mục tiêu sản phẩm
 
-Dự án hướng tới năm mục tiêu chính.
+| Mục tiêu | Cách kiểm chứng |
+| --- | --- |
+| Theo dõi nhiều nguồn mà không nhập lại từng bài | Chạy batch trên tập đã biết, so sánh ID và số bản ghi khi chạy lại |
+| Có thể kiểm tra nguồn gốc | Mở bài từ kết quả, đối chiếu URL và ID với bằng chứng của câu trả lời |
+| Tìm được cả tên kỹ thuật lẫn khái niệm | So sánh keyword, vector và hybrid trên cùng tập bài được phép |
+| Chia sẻ có kiểm soát | Guest và User không đọc được mẫu nội bộ qua chi tiết, tìm kiếm, bài liên quan, digest và chat |
+| Tách dữ liệu cá nhân | Hai tài khoản đánh giá cùng bài độc lập, mỗi tài khoản có quota riêng |
+| Giảm rủi ro khi vận hành một mình | Xác thực cấu hình, kiểm tra HTTPS, diễn tập mất dịch vụ, phục hồi và đo lại trên máy đích |
 
-## Objective 1
+## Cách đánh giá
 
-Xây dựng hệ thống tự động thu thập dữ liệu từ nhiều nguồn công nghệ khác nhau theo lịch định kỳ.
+Đo chất lượng trả lời với bộ câu hỏi và bằng chứng đã duyệt. Ghi riêng câu không đủ nguồn và lỗi kỹ thuật. Số bài thu thập không cho biết bao nhiêu bài hợp lệ hoặc được phép xuất bản.
 
----
-
-## Objective 2
-
-Chuẩn hóa dữ liệu bằng Large Language Model để tạo ra các Knowledge Object có cấu trúc thay vì lưu trữ dữ liệu thô.
-
----
-
-## Objective 3
-
-Xây dựng một Knowledge Base có khả năng tìm kiếm ngữ nghĩa (Semantic Search) phục vụ RAG.
-
----
-
-## Objective 4
-
-Tự động tạo bản tin AI mỗi ngày và gửi tới người dùng thông qua Zalo Official Account.
-
----
-
-## Objective 5
-
-Cho phép người dùng truy vấn kho tri thức bằng ngôn ngữ tự nhiên thông qua Zalo Bot.
-
----
+Đo thời gian, RAM, CPU, tăng trưởng đĩa và token trên tải đại diện. Mục tiêu tiết kiệm chi phí cần số đo thực tế và bảng giá tại thời điểm lựa chọn. [Quy trình theo dõi](../Operations/Monitoring.md) tách dữ liệu CI mô phỏng khỏi bằng chứng chọn hạ tầng.

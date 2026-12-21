@@ -1,24 +1,17 @@
-# Decision: Use Groq API as LLM Provider
+# Chọn Ollama hoặc Groq theo tác vụ
 
-## Decision
-Hệ thống sử dụng **Groq API** làm nhà cung cấp dịch vụ Large Language Model (LLM) chính cho cả hai tác vụ: Knowledge Extraction (trong Update Pipeline) và Question Answering (trong QA Pipeline).
+**Thay thế · 1.0.0**
 
-## Context
-LLM là thành phần đắt đỏ nhất và chậm nhất trong hệ thống RAG. Việc lựa chọn provider cần cân bằng giữa ba yếu tố: Tốc độ phản hồi (Latency), Chi phí (Cost) và Chất lượng suy luận (Reasoning Capability).
+## Bối cảnh
 
-## Why This Decision?
-1.  **Speed (Inference Speed):** Groq sử dụng kiến trúc LPU (Language Processing Unit) giúp tốc độ sinh token cực nhanh, phù hợp với yêu cầu độ trễ thấp của QA Pipeline và giúp rút ngắn thời gian chạy của Update Pipeline.
-2.  **Cost-Effectiveness:** Groq cung cấp free tier hào phóng và chi phí trả phí rất cạnh tranh so với các đối thủ như OpenAI hay Anthropic, phù hợp với quy mô cá nhân của AI-Radar.
-3.  **Model Quality:** Hỗ trợ các mô hình mã nguồn mở chất lượng cao như `llama3-70b` và `mixtral-8x7b`, đủ khả năng thực hiện các tác vụ phức tạp như tóm tắt, trích xuất metadata và trả lời câu hỏi chuyên sâu.
+Đề xuất đầu dùng Groq làm mặc định cho toàn bộ ứng dụng. Cần hỗ trợ xử lý trên máy riêng và kiểm soát khi nào dữ liệu rời máy.
 
-## Why Not Alternatives?
--   **Not OpenAI (GPT-4):** Mặc dù chất lượng rất tốt, nhưng chi phí cao hơn đáng kể và tốc độ phản hồi chậm hơn so với Groq trong các tác vụ xử lý batch lớn.
--   **Not Local LLM (Ollama):** Chạy local đòi hỏi tài nguyên phần cứng lớn (GPU RAM) và khó duy trì hiệu năng ổn định trên môi trường server giá rẻ. Groq giúp offload hoàn toàn gánh nặng tính toán.
--   **Not Anthropic/Claude:** Chất lượng rất tốt nhưng chi phí và tốc độ chưa tối ưu bằng Groq cho các tác vụ xử lý số lượng lớn bài báo hàng ngày.
+## Quyết định hiện hành
 
-## Impact
--   Module `integrations/groq/` được thiết kế để đóng gói mọi tương tác với Groq API.
--   Sử dụng hai model khác nhau tùy tác vụ:
-    -   `llama3-70b-8192`: Cho các tác vụ cần suy luận sâu (QA, Tóm tắt phức tạp).
-    -   `mixtral-8x7b-32768`: Cho các tác vụ nhẹ, tốc độ cao (Phân loại chủ đề, Trích xuất từ khóa).
--   API Key được quản lý chặt chẽ qua Environment Variables (`GROQ_API_KEY`).
+Ollama mặc định, Groq tùy chọn. Cho phép tối đa một fallback khác primary. Manual Add chỉ dùng Groq khi có key và model. Thiếu cấu hình thì route này không sẵn sàng.
+
+## Đánh đổi
+
+Ollama cần tài nguyên máy và model cục bộ. Groq cần khóa, mạng và ngân sách. Phải đánh giá lại đường truyền dữ liệu cả khi chỉ thêm provider dự phòng.
+
+[Đối chiếu triển khai](../../../app/services/repository/bootstrap.py) · [Chỉ mục quyết định](../08_Decision_Map/decision_index.md)

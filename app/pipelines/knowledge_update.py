@@ -30,6 +30,7 @@ from app.services.normalization.field_mapper import FieldMapper
 from app.services.normalization.normalization_validator import NormalizationValidator
 from app.services.normalization.standardizer import DataStandardizer
 from app.services.processing_state_service import ProcessingStateService
+from app.services.repository.index_sync import BatchIndexSync
 from app.storage.processing_state import ProcessingStateStorage
 
 logger = get_logger(__name__)
@@ -47,7 +48,7 @@ def build_processing_pipeline(
     persists through the repository's SQLite knowledge store.
 
     Args:
-        initializer: Initialized RepositoryInitializer (needs sqlite_store).
+        initializer: Initialized repository including the shared search indexes.
         settings: Application settings.
         llm_provider: Shared LLM provider chain — extraction counts against
             the same budget and rate limiter as analysis.
@@ -70,10 +71,11 @@ def build_processing_pipeline(
     state_storage = ProcessingStateStorage(file_path=settings.processing_state_path)
     state_service = ProcessingStateService(storage=state_storage)
 
+    indexes = BatchIndexSync(initializer)
     assembler = KnowledgeObjectAssembler(
         builder=ObjectBuilder(),
         validator=KnowledgeObjectValidator(),
-        store=initializer.sqlite_store,
+        store=indexes,
     )
 
     def cleaning_stage(article: RawArticle) -> RawArticle:
@@ -121,6 +123,7 @@ def build_processing_pipeline(
         batch_extraction_stage=batch_extraction_stage,
         relevance_gate=gate,
         extraction_batch_size=settings.llm_batch_size,
+        flush_indexes=indexes.flush,
     )
 
 
@@ -150,9 +153,22 @@ def run_knowledge_update(
     articles = deduplicate_articles(acquisition_result.articles)
     if metrics is not None:
         metrics["articles_after_dedup"] = len(articles)
-    if not articles:
-        logger.info("No articles acquired; skipping processing")
-        return None
+    result = None
+    if articles:
+        logger.info("Knowledge update: forwarding %d articles to processing", len(articles))
+        result = asyncio.run(processing_pipeline.run_async(articles))
 
-    logger.info("Knowledge update: forwarding %d articles to processing", len(articles))
-    return asyncio.run(processing_pipeline.run_async(articles))
+    # Checkpoints cover SQLite persistence. Retrying index work must never
+    # require a second extraction or another appearance of the source article.
+    try:
+        indexed = processing_pipeline.flush_indexes()
+    except Exception as error:
+        logger.error("Index sync failed (%s). Pending writes retained.", type(error).__name__)
+        result = result or ProcessingResult(total_input=0, processing_duration=0)
+        result.index_sync_failed = True
+        return result
+    if indexed:
+        result = result or ProcessingResult(total_input=0, processing_duration=0)
+        result.objects_indexed = indexed
+        logger.info("Knowledge update: indexed %d objects", indexed)
+    return result

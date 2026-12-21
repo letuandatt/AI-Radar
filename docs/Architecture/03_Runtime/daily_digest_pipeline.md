@@ -1,109 +1,30 @@
-# Daily Digest Pipeline
+# Bản tin theo ngày UTC
 
-## Mục đích
+Lịch acquisition trong ứng dụng không tự chạy lệnh gửi bản tin. Người vận hành chịu trách nhiệm chuẩn bị đầu vào, lên lịch CLI riêng và theo dõi kết quả.
 
-Tài liệu này mô tả chi tiết hành vi runtime của **Daily Digest Pipeline** trong hệ thống AI-Radar. 
+## Tạo hoặc lấy bản lưu
 
-Khác với Knowledge Update Pipeline (tập trung vào thu thập và xây dựng tri thức), Daily Digest Pipeline là một luồng xử lý chuyên biệt, có trách nhiệm duy nhất là **khai thác** Knowledge Base đã được cập nhật để tổng hợp thành một bản tin công nghệ (Daily Digest) và phân phối tới người dùng qua Zalo Official Account.
+[send_digest](../../../scripts/send_digest.py) nhận ngày UTC đã kết thúc, mặc định hôm qua. Dry-run kiểm tra ngày và kế hoạch trước khi mở kho. Khi `DIGEST_ENABLED=false` hoặc không có kênh, lệnh thật có thể kết thúc thành công mà không gửi gì.
 
-## Tổng quan Pipeline
-
-Daily Digest Pipeline hiện thực hóa chức năng "Daily AI Intelligence" – tính năng cốt lõi và là lý do tồn tại của tên gọi AI-Radar. Pipeline này không tạo ra tri thức mới, mà đóng vai trò là một "biên tập viên tự động", chọn lọc và trình bày lại các Knowledge Object nổi bật.
-
-**Đặc điểm nhận dạng:**
-- **Cơ chế kích hoạt:** Chạy theo lịch (Scheduled), thường là sau khi Knowledge Update Pipeline hoàn tất (hoặc chạy độc lập vào một khung giờ cố định).
-- **Mục tiêu:** Tổng hợp và phân phối bản tin AI hàng ngày.
-- **Tính chất:** Read-only đối với Knowledge Base. Bất đồng bộ (Asynchronous).
-- **Nguyên tắc cốt lõi:** Tuân thủ tuyệt đối nguyên tắc *Knowledge Reuse* và *Knowledge First*.
-
-## Sơ đồ Sequence (Sequence Diagram)
-
-Sơ đồ dưới đây minh họa trình tự tương tác giữa các thành phần để tạo ra và gửi bản tin.
-
-```mermaid
-sequenceDiagram
-    participant S as Scheduler
-    participant P as DailyDigestPipeline
-    participant D as DigestService
-    participant R as Retriever (VectorStores)
-    participant Q as Qdrant
-    participant L as Groq LLM
-    participant Z as ZaloIntegration
-
-    S->>P: Kích hoạt (Trigger)
-    P->>D: Yêu cầu tạo Daily Digest
-    D->>R: Yêu cầu truy xuất Knowledge Objects (Top-K, Mới nhất)
-    R->>Q: Semantic Search & Metadata Filtering
-    Q-->>R: Trả về danh sách Knowledge Objects
-    R-->>D: Danh sách Knowledge Objects đã chọn lọc
-    D->>D: Gom nhóm theo Topics & Xây dựng Prompt Context
-    D->>L: Gửi Prompt yêu cầu tổng hợp bản tin
-    L-->>D: Nội dung Daily Digest (Markdown/Text)
-    D-->>P: Trả về nội dung hoàn chỉnh
-    P->>Z: Yêu cầu gửi bản tin
-    Z-->>P: Trạng thái gửi thành công/thất bại
+```bash
+python -m scripts.send_digest --dry-run
 ```
 
-## Chi tiết các bước thực thi
+Khi được bật, [publish](../../../app/services/notification/digest.py) đọc snapshot ngày, nếu thiếu mới gọi [generator](../../../app/services/digest/generator.py). Bước này dùng SQLite, không khởi động LLM hay tự thu thập bài.
 
-Luồng xử lý được điều phối bởi `pipelines/daily_digest.py` và `services/digest_service.py`, được chia thành 5 giai đoạn chính:
+| Tình huống | Kết quả |
+| --- | --- |
+| Thiếu tài liệu đã tinh chỉnh, phân tích hoặc điểm | Có thể trả `not_ready`. Kiểm tra dữ liệu upstream |
+| Đã có bản lưu | Tái sử dụng bản đó. Dựng lại nội dung không cấp phép gửi lại |
+| Không có mục được chọn | `empty`, không gửi |
+| Có mục phù hợp | Nhóm theo cấu hình, chọn tối đa 5 mục mỗi nhóm, chuyển thông điệp tới dịch vụ gửi |
 
-### 1. Kích hoạt (Triggering)
-- **Thành phần:** `core/scheduler.py` $\rightarrow$ `pipelines/daily_digest.py`.
-- **Hành động:** Scheduler gửi tín hiệu thực thi. Trong thiết kế hiện tại, Pipeline này có thể được kích hoạt nối tiếp ngay sau Knowledge Update Pipeline hoặc chạy độc lập theo một cron-job riêng.
-- **Trạng thái:** Pipeline khởi tạo, sẵn sàng truy vấn Knowledge Base.
+## Đọc và duyệt
 
-### 2. Truy xuất tri thức nổi bật (Knowledge Retrieval)
-- **Thành phần:** `services/digest_service.py` $\rightarrow$ `vectorstores/retriever.py` $\rightarrow$ Qdrant.
-- **Hành động:** 
-  - `DigestService` yêu cầu `Retriever` lấy danh sách các `KnowledgeObject` mới được thêm vào trong ngày (dựa trên `published_at` hoặc `created_at`).
-  - Áp dụng **Metadata Filtering** để lọc theo `importance_score` (ưu tiên các bài viết quan trọng) hoặc giới hạn số lượng (Top-K) để đảm bảo bản tin không quá dài.
-- **Đầu ra:** `List<KnowledgeObject>` (chứa title, summary, topics, url...).
-- **Lưu ý:** Tuyệt đối không truy cập Raw Article. Mọi dữ liệu đều lấy từ Knowledge Object.
+Admin kiểm tra [bản tin lưu](../../../app/api/v1/routes.py). Để công khai, dùng [review-digest](../../API.md#duyệt-bản-tin) trong terminal riêng. Backend kiểm tra lại bằng chứng, nguồn và dấu vân tay tại thời điểm đọc. Các tổng hợp không truy được đầy đủ thành viên có thể bị chặn. Guest và User chỉ đọc bản đã duyệt còn hợp lệ.
 
-### 3. Xây dựng ngữ cảnh & Gom nhóm (Context Building & Grouping)
-- **Thành phần:** `services/digest_service.py`.
-- **Hành động:** 
-  - Phân loại và gom nhóm các `KnowledgeObject` theo `topics` (ví dụ: LLM, Computer Vision, MLOps).
-  - Sắp xếp thứ tự ưu tiên dựa trên `importance_score`.
-  - Lắp ráp các trường `summary` và `key_takeaways` thành một Prompt Context có cấu trúc.
-- **Đầu ra:** Một Prompt Context hoàn chỉnh, sẵn sàng gửi cho LLM.
+## Giao nhận
 
-### 4. Sinh bản tin (Digest Generation)
-- **Thành phần:** `services/digest_service.py` $\rightarrow$ `integrations/groq/client.py`.
-- **Hành động:** 
-  - Pipeline gửi Prompt Context tới Groq LLM.
-  - LLM đóng vai trò "biên tập viên", đọc các summary và sinh ra một bản tin tổng hợp mạch lạc, hấp dẫn, có định dạng Markdown (hoặc text phù hợp với Zalo).
-  - Bản tin bao gồm: Lời mở đầu, các mục tin tức theo chủ đề, và danh sách liên kết tham khảo (URL).
-- **Đầu ra:** Nội dung Daily Digest hoàn chỉnh.
+Kênh log dùng cho kiểm tra khi được cấu hình. Email cần cấu hình Brevo, callback, đồng ý nhận và không bị chặn. Zalo chủ động cần quyền gửi riêng. Lệnh gửi sử dụng chính sách kênh và trạng thái pause khi dựng dịch vụ.
 
-### 5. Định dạng & Phân phối (Formatting & Notification)
-- **Thành phần:** `integrations/zalo/`.
-- **Hành động:** 
-  - `ZaloIntegration` nhận nội dung từ Pipeline.
-  - Thực hiện định dạng lại (Formatting) để tương thích với giới hạn ký tự và chuẩn hiển thị của Zalo OA (ví dụ: chuyển đổi Markdown sang text thuần hoặc Zalo's rich text format nếu có).
-  - Gửi tin nhắn Broadcast hoặc gửi tới các user đã subscribe.
-- **Đầu ra:** Trạng thái gửi tin nhắn từ Zalo API.
-
-## Chiến lược xử lý lỗi (Error Handling Strategy)
-
-Daily Digest Pipeline tuân thủ nguyên tắc **Fail Gracefully**, đảm bảo việc không gửi được bản tin không làm ảnh hưởng đến hệ thống.
-
-| Giai đoạn | Tình huống lỗi | Chiến lược xử lý |
-|---|---|---|
-| **Trigger** | Scheduler lỗi | Ghi log, hủy Job. |
-| **Retrieval** | Không có Knowledge Object mới nào trong ngày | Ghi log Info. Pipeline có thể dừng sớm hoặc gửi một thông báo mặc định "Hôm nay không có tin tức AI mới". |
-| **Context Building** | Prompt vượt quá giới hạn Context Window của LLM | Cắt bớt số lượng Knowledge Object (giảm Top-K) hoặc tóm tắt lại các summary trước khi lắp ráp. |
-| **Generation** | Groq API Timeout / Error | Retry 1-2 lần. Nếu vẫn lỗi, ghi log Error, hủy việc gửi bản tin. **Knowledge Base vẫn an toàn.** |
-| **Notification** | Zalo API từ chối (Token hết hạn, Rate Limit) | Ghi log Error. Bản tin đã được sinh ra có thể được lưu tạm vào `storage/` để gửi bù (manual) hoặc bỏ qua. |
-
-## Đặc điểm kiến trúc nổi bật
-
-1. **Strictly Read-Only:** Daily Digest Pipeline **không** thực hiện Crawl, Clean, Summarize (ở mức Knowledge Object) hay Embedding. Nó chỉ đọc (Read) từ Qdrant. Điều này giúp tách biệt hoàn toàn trách nhiệm giữa Pipeline A (Update) và Pipeline B (Digest), tuân thủ nguyên tắc *Separation of Responsibility*.
-2. **Knowledge Reuse:** Bản tin được sinh ra hoàn toàn từ `summary` và `key_takeaways` của `KnowledgeObject`. Hệ thống không gọi LLM để tóm tắt lại bài viết gốc một lần nữa cho bản tin, giúp tối ưu chi phí API.
-3. **Stateless Generation:** Nội dung bản tin được sinh ra mới (fresh) mỗi ngày dựa trên trạng thái hiện tại của Knowledge Base. Pipeline không lưu trữ trạng thái của các bản tin cũ (trừ khi cần lưu vào `storage/` cho mục đích audit).
-4. **Decoupled Notification:** Logic tổng hợp bản tin (DigestService) hoàn toàn không biết gì về Zalo. Nó chỉ trả về một chuỗi văn bản. Việc gửi đi là trách nhiệm của tầng Integration, giúp hệ thống dễ dàng mở rộng gửi Digest qua Email hoặc Telegram trong tương lai.
-
-## Kết luận
-
-Daily Digest Pipeline là cầu nối trực tiếp giữa Knowledge Base và người dùng cuối. Bằng việc tận dụng tối đa cấu trúc dữ liệu chuẩn hóa của Knowledge Object, Pipeline này có thể tạo ra các bản tin chất lượng cao với độ trễ thấp và chi phí vận hành tối ưu, hiện thực hóa trọn vẹn tầm nhìn "Daily AI Intelligence" của AI-Radar.
+`accepted` chỉ xác nhận nhà cung cấp nhận yêu cầu. Nếu `unknown` hoặc `sending` tồn đọng, đối soát với biên nhận trước khi chạy lại. Trạng thái ở [Notification Center](../../API.md#admin-dashboard) dùng cùng SQLite với job. Cả hai profile Compose hiện tắt gửi.

@@ -1,107 +1,28 @@
-# Trung tâm Tài liệu AI-Radar (Documentation Hub)
+# AI-Radar · Tài liệu 1.0.0
 
-## 1. Mục đích
+AI-Radar thu thập tin AI, tổ chức thành kho bài viết, tìm kiếm và trả lời kèm nguồn. Giao diện mở ở trang tin. Người đọc đăng nhập khi cần dịch vụ cá nhân. **1.0.0 là bản ứng viên**. Nghiệm thu vận hành, phát hành và mở dịch vụ là các bước riêng.
 
-Thư mục `docs/` chứa toàn bộ hệ thống tài liệu kỹ thuật chính thức của dự án AI-Radar.
+## Bắt đầu từ việc bạn cần làm
 
-Đây là điểm bắt đầu (Entry Point) để tìm hiểu hệ thống, cung cấp cái nhìn tổng quan về các bộ tài liệu, mục đích của từng tài liệu và mối quan hệ giữa chúng.
+| Mục tiêu | Tài liệu | Dấu hiệu thành công |
+| --- | --- | --- |
+| Xem giao diện | [README](../README.md#getting-started) | Vite mock hiển thị bài mẫu mà không cần Python |
+| Chạy với dữ liệu của mình | [Native](../README.md#option-b--local-application-with-real-data) · [Docker local](Deployment.md) | Kiểm tra được phiên và phân biệt kho rỗng với lỗi API |
+| Tạo Admin hoặc chuyển từ legacy | [Accounts](Accounts.md) | Đăng nhập được, quyền đọc và feedback đúng chủ |
+| Đọc, tìm kiếm, chat hoặc tích hợp | [API v1](API.md) · [OpenAPI](../web/openapi.json) · [MCP](API.md#mcp-chỉ-đọc) | Contract khớp client và quyền của từng người dùng |
+| Theo dõi đường đi của một bài | [Thu thập](Architecture/03_Runtime/knowledge_update_pipeline.md) · [Hỏi đáp](Architecture/03_Runtime/question_answering_pipeline.md) · [Digest](Architecture/03_Runtime/daily_digest_pipeline.md) | Truy được nguồn, phạm vi hiển thị và trạng thái chỉ mục |
+| Sửa code | [Bản đồ repo](FolderStructure.md) · [Thiết kế](SDD/README.md) · [Kiến trúc](Architecture/README.md) · [Quyết định](DecisionLog/README.md) | Xác định được module, dữ liệu ảnh hưởng và test |
+| Đưa một phiên bản qua CI | [Kiểm thử](SDD/12_Testing_Strategy.md) · [Quy trình phát hành](Operations/ReleaseChecklist.md) | Biết commit và image nào thực sự đã được kiểm tra |
 
-**Lưu ý:** Đây là tài liệu điều hướng (Navigation), không thay thế nội dung chi tiết của từng bộ tài liệu.
+## Vận hành trên máy riêng
 
----
+1. Chọn đúng dữ liệu và mô hình trong [Deployment](Deployment.md), sau đó chuẩn bị [máy HTTPS cách ly](Operations/Runbook.md).
+2. Đối chiếu [checklist production](Operations/ProductionChecklist.md), kiểm tra từ bên ngoài rồi xác minh quyền với tài khoản thử trên staging.
+3. Theo dõi [sức khỏe và cửa sổ 24 giờ](Operations/Monitoring.md). Khi có lỗi, tra [ma trận sự cố](Operations/IncidentMatrix.md) và [phục hồi cách ly](Operations/BackupRestore.md).
+4. Ghi bằng chứng theo [Release checklist](Operations/ReleaseChecklist.md). Giữ bản demo Netlify tách khỏi dữ liệu và tài khoản thật.
 
-## 2. Cấu trúc Tài liệu
+## Đọc tài liệu theo phiên bản
 
-Hệ thống tài liệu của AI-Radar được tổ chức thành bốn nhóm chính:
+Tài liệu mô tả code **trong cùng checkout**. Chọn đúng branch hoặc tag khi tra cứu. SDD ghi yêu cầu, Architecture chỉ ra nơi thực thi và Decision Log giải thích các lựa chọn đã thay đổi. Tra kiểu dữ liệu trong OpenAPI, quyền tại [policy](../app/services/identity/policy.py), biến môi trường tại [cấu hình](Architecture/04_Operations/configuration.md). Không dùng cấu hình ví dụ làm bằng chứng đã triển khai.
 
-| Tài liệu | Vai trò |
-| :--- | :--- |
-| **Software Design Document (SDD)** | Định nghĩa yêu cầu, phạm vi và thiết kế của hệ thống. |
-| **Architecture** | Mô tả cách hệ thống được tổ chức và vận hành. |
-| **Decision Log** | Giải thích các quyết định thiết kế và công nghệ. |
-| **API Specification** | Mô tả các interface mà hệ thống cung cấp. |
-
----
-
-## 3. Tổng quan Tài liệu
-
-### Software Design Document (SDD)
-
-Là tài liệu nền tảng của dự án, mô tả các yêu cầu và thiết kế của hệ thống.
-
-**Đọc khi:** Muốn hiểu hệ thống cần xây dựng những gì.
-
----
-
-### Architecture
-
-Mô tả cấu trúc, thành phần và cách hệ thống hoạt động ở mức kiến trúc.
-
-**Đọc khi:** Muốn hiểu cách hệ thống được tổ chức và vận hành.
-
----
-
-### Decision Log
-
-Lưu trữ lý do đằng sau các quyết định quan trọng trong quá trình thiết kế và phát triển.
-
-**Đọc khi:** Muốn hiểu tại sao một giải pháp hoặc công nghệ được lựa chọn.
-
----
-
-### API Specification
-
-Tài liệu tham chiếu về các interface của hệ thống.
-
-**Đọc khi:** Muốn tích hợp hoặc tương tác với AI-Radar.
-
----
-
-## 4. Thứ tự Đọc Khuyến nghị
-
-Để hiểu đầy đủ về AI-Radar, nên đọc theo thứ tự:
-
-1. **Software Design Document (SDD)** 
-2. **Architecture**
-3. **Decision Log**
-4. **API Specification**
-
----
-
-## 5. Mối quan hệ giữa các Tài liệu
-
-Các tài liệu bổ sung cho nhau và được duy trì nhất quán trong suốt vòng đời dự án.
-
-```text
-Requirements
-        │
-        ▼
-Software Design Document (SDD)
-        │
-        ▼
-Architecture
-        │
-        ▼
-Decision Log
-        │
-        ▼
-API Specification
-        │
-        ▼
-Implementation
-```
-
-- **SDD** xác định hệ thống cần được xây dựng như thế nào.
-- **Architecture** hiện thực hóa thiết kế ở mức hệ thống.
-- **Decision Log** giải thích các quyết định được đưa ra trong quá trình thiết kế.
-- **API Specification** mô tả các interface được cung cấp bởi hệ thống.
-
----
-
-## 6. Nguyên tắc Bảo trì Tài liệu
-
-AI-Radar áp dụng phương pháp **Documentation-First**.
-
-Khi hệ thống thay đổi, tất cả các tài liệu bị ảnh hưởng cần được cập nhật đồng bộ để đảm bảo tính nhất quán giữa tài liệu và triển khai.
-
----
+Hướng dẫn thiết kế và API dùng tiếng Việt. README và các quy trình thao tác giữ tiếng Anh để đối chiếu trực tiếp với câu lệnh, log và tên màn hình.

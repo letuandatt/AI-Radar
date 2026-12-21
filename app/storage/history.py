@@ -5,6 +5,7 @@ execution history, maintaining a rolling window of recent results.
 """
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -33,7 +34,7 @@ class HistoryStorage:
         Args:
             file_path: Path to the history file. Defaults to data/history.json.
         """
-        self._file_path = file_path or _HISTORY_FILE_PATH
+        self._file_path = file_path or Path(os.getenv("HISTORY_PATH", _HISTORY_FILE_PATH))
         self._ensure_directory_exists()
 
     def _ensure_directory_exists(self) -> None:

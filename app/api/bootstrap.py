@@ -15,6 +15,7 @@ from app.integrations.zalo.handler import ZaloWebhookHandler
 from app.integrations.zalo.zalo_client import ZaloOAClient
 from app.services.feedback.service import FeedbackService
 from app.services.llm_gateway import LLMGateway, LLMStatus
+from app.services.ops.health import build_health
 from app.services.qa import ChatService, QAService
 from app.services.repository.access_service import RepositoryAccessService
 from app.services.repository.browse_service import BrowseService
@@ -92,6 +93,7 @@ def start_web(
         except (OSError, sqlite3.Error):
             logging.getLogger(__name__).warning("Notification storage unavailable")
 
+    integrations = IntegrationConfig.from_settings(settings, config) if settings else None
     bound = WebServices(
         app_service,
         BrowseService(
@@ -107,13 +109,21 @@ def start_web(
         llm_status=llm_status,
         llm_usage=access.get_llm_usage if initializer.sqlite_store is not None else None,
         notifications=history,
-        integrations=IntegrationConfig.from_settings(settings, config) if settings else None,
+        integrations=integrations,
         llm_activity=access.get_llm_activity if initializer.sqlite_store is not None else None,
+        health=build_health(
+            initializer, settings, config, retrieval, llm, zalo, subscribers, integrations
+        ),
         zalo=zalo,
     )
     return WebServer(
         create_app(
-            bound, identity=identity, config=config, subscribers=subscribers, webhook_secret=secret
+            bound,
+            metrics_enabled=settings.metrics_enabled if settings else None,
+            identity=identity,
+            config=config,
+            subscribers=subscribers,
+            webhook_secret=secret,
         ),
         config,
     ).start()

@@ -30,3 +30,9 @@ web/playwright-report/
 web/test-results/
 # Process lock for the optional OA webhook worker
 *.zalo.lock
+
+.env.container
+
+.env.production*
+!.env.production.example
+.deploy/

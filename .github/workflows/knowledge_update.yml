@@ -1,10 +1,11 @@
 name: Knowledge Update
 
 on:
-  schedule:
-    # 20:30 UTC daily = 03:30 Asia/Ho_Chi_Minh (UTC+7), before the digest run
-    - cron: "30 20 * * *"
+  # Only the persistent host owns acquisition.
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: knowledge-update
@@ -14,13 +15,10 @@ jobs:
   update-knowledge:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
-      QDRANT_URL: ${{ secrets.QDRANT_URL }}
-      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -30,8 +28,5 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Dry run (bootstrap check — no network, no LLM)
+      - name: Dry run (CLI check — no network, no LLM)
         run: python scripts/update_knowledge.py --dry-run
-
-      - name: Run knowledge update
-        run: python scripts/update_knowledge.py

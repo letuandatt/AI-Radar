@@ -33,11 +33,12 @@ class OllamaProvider:
         model_name: str = "qwen3:4b",
         cost_tracker: CostTracker | None = None,
         logger: LLMLogger | None = None,
+        base_url: str = "http://localhost:11434",
     ) -> None:
         self._model_name = model_name
         self._cost_tracker = cost_tracker
         self._logger = logger
-        self._llm = create_ollama_chat_model(model_name)
+        self._llm = create_ollama_chat_model(model_name, base_url=base_url)
         self._circuit_breaker = CircuitBreaker(
             failure_threshold=5,
             recovery_timeout=60.0,

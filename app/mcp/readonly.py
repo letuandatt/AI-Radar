@@ -155,7 +155,11 @@ class ReadSearch:
         if not index.load():
             raise RepositoryUnavailable()
         with ExitStack() as stack:
-            qdrant = QdrantVectorStore(url=s.qdrant_url)
+            qdrant = QdrantVectorStore(
+                url=s.qdrant_url,
+                api_key=s.qdrant_read_key.get_secret_value(),
+                ca_cert=s.qdrant_ca_cert,
+            )
             stack.callback(qdrant.close)
             client = stack.enter_context(
                 httpx.Client(trust_env=False, follow_redirects=False, timeout=15)

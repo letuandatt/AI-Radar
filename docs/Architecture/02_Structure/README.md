@@ -1,44 +1,11 @@
-# Structure View
+# Cấu trúc
 
-Structure View mô tả cách AI-Radar được tổ chức ở mức thành phần và quan hệ phụ thuộc.
+Dùng bản đồ tính năng để xác định điểm vào trước khi sửa. Khi thay đổi interface, lần theo cả phía tạo dữ liệu và phía sử dụng.
 
-View này tập trung vào cấu trúc tĩnh của hệ thống. 
+- [Tổ chức package](package_structure.md)
+- [Trách nhiệm module](module_responsibilities.md)
+- [Phối hợp giữa các thành phần](component_interaction.md)
+- [Quy tắc phụ thuộc](dependency_rules.md)
+- [Lần theo tính năng trong code](source_mapping.md)
 
-View này sẽ trả lời:
-- Cách tổ chức hệ thống.
-- Cách các thành phần phụ thuộc nhau.
-- Kiến trúc hệ thống được ánh xạ vào mã nguồn như thế nào.
-
----
-
-# Documents
-
-| Document | Description |
-|-----------|-------------|
-| `package_structure.md` | Tổ chức các package trong hệ thống. |
-| `dependency_rules.md` | Quy tắc phụ thuộc giữa các package. |
-| `module_responsibilities.md` | Trách nhiệm của từng nhóm module. |
-| `component_interaction.md` | Quan hệ giữa các thành phần chính. |
-| `source_mapping.md` | Ánh xạ từ kiến trúc sang cấu trúc source code. |
-
----
-
-# Reading Order
-
-```text
-Package Structure
-        │
-        ▼
-Dependency Rules
-        │
-        ▼
-Module Responsibilities
-        │
-        ▼
-Component Interaction
-        │
-        ▼
-Source Mapping
-```
-
-Sau khi hoàn thành Structure View, tiếp tục đọc **Runtime View**.
+[Kiến trúc](../README.md) · [Trung tâm tài liệu](../../README.md)

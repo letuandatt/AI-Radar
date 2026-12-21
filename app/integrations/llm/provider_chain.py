@@ -9,7 +9,7 @@ from app.core.exceptions import BudgetExceededError, RateLimitWaitTimeoutError, 
 from app.core.logger import get_logger
 from app.core.rate_limiter import TokenBucket
 from app.integrations.llm.provider import LLMProvider
-from app.integrations.llm.usage import ensure_request_scope
+from app.integrations.llm.usage import measured_request
 
 if TYPE_CHECKING:
     from app.core.cost_tracker import CostTracker
@@ -100,7 +100,7 @@ class LLMProviderChain:
 
     def chat(self, prompt: str, **kwargs: object) -> str:
         """Try each provider in order until one succeeds."""
-        with ensure_request_scope():
+        with measured_request("chat", reuse=True):
             last_error: BaseException | None = None
 
             for provider in self._providers:
@@ -128,7 +128,7 @@ class LLMProviderChain:
 
     def structured_chat(self, prompt: str, schema: type[T]) -> T:
         """Try each provider in order until one succeeds."""
-        with ensure_request_scope():
+        with measured_request("structured_chat", reuse=True):
             last_error: BaseException | None = None
 
             for provider in self._providers:

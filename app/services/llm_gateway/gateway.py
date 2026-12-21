@@ -8,7 +8,7 @@ from pydantic import BaseModel, PydanticUserError, ValidationError
 
 from app.core.exceptions import LLMRequestError
 from app.integrations.llm.provider_chain import LLMProviderChain
-from app.integrations.llm.usage import RequestUsage, estimate_tokens, request_scope
+from app.integrations.llm.usage import RequestUsage, estimate_tokens, measured_request
 from app.services.llm_gateway.models import (
     LLMGatewayConfig,
     LLMRequest,
@@ -88,7 +88,7 @@ class LLMGateway:
     def _execute(
         self, request: LLMRequest, method: RequestType, schema: type[BaseModel] | None
     ) -> LLMResponse:
-        with request_scope() as usage:
+        with measured_request(method) as usage:
             started = monotonic()
             created_at = datetime.now(UTC)
             request = _preflight(request, method, schema, self._config.max_prompt_tokens)
@@ -103,12 +103,20 @@ class LLMGateway:
                 data = result.model_dump(mode="json")
                 if not isinstance(data, dict):
                     raise ValueError("Expected a structured response object")
+            result_usage = _response_usage(usage, request.prompt, text)
+            if not usage.attempts:
+                usage.record(
+                    result_usage.tokens_in,
+                    result_usage.tokens_out,
+                    result_usage.cost_usd,
+                    estimated=True,
+                )
             return LLMResponse(
                 request_id=usage.request_id,
                 request_type=method,
                 text=text,
                 data=data,
-                usage=_response_usage(usage, request.prompt, text),
+                usage=result_usage,
                 latency_ms=(monotonic() - started) * 1000,
                 created_at=created_at,
             )

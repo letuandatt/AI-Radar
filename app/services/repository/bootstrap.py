@@ -49,7 +49,10 @@ def build_repository_config(settings: Settings) -> RepositoryConfig:
     """
     return RepositoryConfig(
         sqlite_path=settings.sqlite_path,
+        backup_path=settings.backup_path,
         qdrant_url=settings.qdrant_url,
+        qdrant_api_key=settings.qdrant_api_key,
+        qdrant_ca_cert=settings.qdrant_ca_cert,
         qdrant_collection="knowledge_objects",
         bm25_index_path=settings.bm25_index_path,
         embedding_provider_type=settings.embedding_provider,
@@ -181,6 +184,7 @@ def create_llm_chain(settings: Settings, *, initializer: RepositoryInitializer |
         primary_provider=settings.llm_primary_provider,
         fallback_providers=settings.llm_fallback_providers or None,
         ollama_model=settings.ollama_model,
+        ollama_base_url=settings.ollama_base_url,
         groq_model=settings.groq_model,
         groq_api_key=settings.groq_api_key,
         daily_budget_usd=settings.llm_daily_budget_usd,

@@ -8,6 +8,7 @@ IDE run configurations should use the repository root as the working directory
 so relative settings, configuration files and storage paths resolve consistently.
 """
 
+import signal
 import sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def main() -> ApplicationLifecycle:
     initialize_logging()
     lifecycle = ApplicationLifecycle()
 
-    logger.info("Application startup")
+    logger.info("Application startup", extra={"event": "startup"})
 
     try:
         start_application(lifecycle)
@@ -48,10 +49,12 @@ def main() -> ApplicationLifecycle:
     finally:
         if lifecycle.state is ApplicationState.RUNNING:
             shutdown_application(lifecycle)
-            logger.info("Application shutdown")
+            logger.info("Application shutdown", extra={"event": "shutdown"})
 
     return lifecycle
 
 
 if __name__ == "__main__":
+    # Use the same cleanup path as Ctrl+C, including during an active scheduled job.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     main()

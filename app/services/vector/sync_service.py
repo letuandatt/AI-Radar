@@ -182,7 +182,7 @@ class VectorSyncService:
         reindexed = 0
         for i in range(0, total, batch_size):
             batch = all_objects[i : i + batch_size]
-            batch_count = self._reindex_batch(batch, embedding_provider)
+            batch_count = self.upsert_batch(batch, embedding_provider)
             reindexed += batch_count
             logger.info(
                 "Reindex progress: %d/%d objects (%.1f%%)",
@@ -194,7 +194,7 @@ class VectorSyncService:
         logger.info("Full reindex completed: %d objects", reindexed)
         return reindexed
 
-    def _reindex_batch(
+    def upsert_batch(
         self,
         objects: list[KnowledgeObject],
         embedding_provider: EmbeddingProvider,
@@ -216,7 +216,12 @@ class VectorSyncService:
 
         # Build VectorPoints
         points = []
-        for obj, vector in zip(objects, vectors):
+        if len(vectors) != len(objects):
+            raise ValueError("Incomplete embedding batch")
+        dimensions = embedding_provider.get_dimensions()
+        for obj, vector in zip(objects, vectors, strict=True):
+            if not vector or len(vector) != dimensions:
+                raise ValueError("Invalid embedding dimensions")
             payload = self._vector_store.build_payload(obj)
             point = VectorPoint(
                 id=obj.id,
@@ -227,4 +232,6 @@ class VectorSyncService:
 
         # Upsert batch
         count = self._vector_store.upsert_points(points)
+        if count != len(objects):
+            raise RuntimeError("Incomplete Qdrant upsert")
         return count

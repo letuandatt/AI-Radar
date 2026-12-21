@@ -198,6 +198,13 @@ class Scheduler:
         self._last_run_dates[job_id] = now.date().isoformat()
         self._save_last_run_dates()
 
+    def mark_success(self, job_id: str, now: datetime) -> None:
+        self._ensure_ready()
+        if job_id not in self._jobs:
+            raise KeyError(job_id)
+        self._last_run_dates[job_id + ":success"] = now.isoformat()
+        self._save_last_run_dates()
+
     def get_last_run_date(self, job_id: str) -> str | None:
         """Return the ISO date the job last started, or None."""
         return self._last_run_dates.get(job_id)

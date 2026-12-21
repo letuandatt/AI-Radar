@@ -7,6 +7,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 
+from app.core.metrics import active as metrics
 from app.services.identity.account_mail import allowed
 from app.services.identity.credentials import hash_password
 from app.services.identity.limits import Limited, keyed, reserve
@@ -41,6 +42,9 @@ class Registration:
                     not allowed(db, email)
                     or db.execute("SELECT 1 FROM accounts WHERE email_key=?", (email,)).fetchone()
                 ):
+                    metrics.get().increment(
+                        "account_mail_total", dict(purpose="register", outcome="blocked")
+                    )
                     return
                 reserve(db, keyed(self.key, "mail-delay", email), now, 60, 1)
                 reserve(db, keyed(self.key, "mail-hour", email), now, 3600, 3)
@@ -54,9 +58,16 @@ class Registration:
                     (digest(token), email, now + 1800),
                 )
             self.sender(email, token)
+            metrics.get().increment("account_mail_total", dict(purpose="register", outcome="sent"))
         except Limited:
+            metrics.get().increment(
+                "account_mail_total", dict(purpose="register", outcome="blocked")
+            )
             return
         except Exception:
+            metrics.get().increment(
+                "account_mail_total", dict(purpose="register", outcome="failed")
+            )
             logging.getLogger(__name__).warning("Registration dispatch unavailable")
 
     @staticmethod

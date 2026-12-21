@@ -78,6 +78,8 @@ class RepositoryConfig(BaseSettings):
     sqlite_path: Path = Path("app/storage/knowledge/knowledge.db")
     bm25_index_path: Path = Path("app/storage/search/bm25_index.pkl")
     qdrant_url: str = ""
+    qdrant_read_key: SecretStr = Field(default=SecretStr(""), repr=False, exclude=True)
+    qdrant_ca_cert: str = ""
     embedding_provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
     cohere_api_key: SecretStr = Field(default=SecretStr(""), repr=False, exclude=True)

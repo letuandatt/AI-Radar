@@ -1,6 +1,8 @@
 """Dependency-injected API factory. Importing/exporting schema opens no database."""
 
+import asyncio
 import logging
+import os
 import sqlite3
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -16,7 +18,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.account_boundary import AccountBoundary
 from app.api.config import WebConfig
 from app.api.dependencies import authorize
-from app.api.security import CallbackPrivacy, SecurityBoundary
+from app.api.middleware import Monitoring
+from app.api.security import CallbackPrivacy, LocalLiveness, SecurityBoundary
 from app.api.v1.admin import IntegrationConfig
 from app.api.v1.admin import router as admin_router
 from app.api.v1.admin_accounts import router as accounts_router
@@ -27,8 +30,10 @@ from app.api.v1.llm import router as llm_router
 from app.api.v1.me import router as me_router
 from app.api.v1.models import ApiError, LLMStatus
 from app.api.v1.notifications import router as notifications_router
+from app.api.v1.ops import router as ops_router
 from app.api.v1.routes import router
 from app.api.v1.zalo import router as zalo_router
+from app.core.metrics import PROCESS, MetricsRegistry
 from app.integrations.zalo.handler import ZaloWebhookHandler
 from app.services.app_service import ApplicationService
 from app.services.email.config import EmailConfig
@@ -40,6 +45,7 @@ from app.services.identity.registration import Registration
 from app.services.identity.sessions import Sessions
 from app.services.knowledge.manual_add_service import ManualAddService
 from app.services.llm_gateway import LLMGateway
+from app.services.ops.health import HealthService
 from app.services.qa import ChatService, QAError, QAService
 from app.services.repository.browse_service import BrowseService
 from app.services.repository.query_models import InvalidQueryError, RepositoryError
@@ -47,6 +53,7 @@ from app.services.retrieval.retrieval_models import RetrievalError
 from app.services.retrieval.retrieval_service import RetrievalService
 from app.storage.knowledge.identity_store import IdentityStore
 from app.storage.knowledge.notification_store import NotificationStatusStore
+from app.version import VERSION
 
 
 @dataclass(frozen=True)
@@ -66,6 +73,7 @@ class WebServices:
     notifications: NotificationStatusStore | None = None
     zalo: ZaloWebhookHandler | None = None
     integrations: IntegrationConfig | None = None
+    health: HealthService | None = None
     llm_activity: Callable[[int], list[dict[str, Any]]] | None = None
 
 
@@ -78,6 +86,8 @@ def create_app(
     recovery_sender: Callable[[str, str], None] | None = None,
     identity: IdentityStore | None = None,
     webhook_secret: str = "",
+    metrics: MetricsRegistry | None = None,
+    metrics_enabled: bool | None = None,
 ) -> FastAPI:
     """Create a bound app, or an offline schema-only app with unavailable data routes."""
     config = config or WebConfig()
@@ -89,9 +99,15 @@ def create_app(
         handler = getattr(app.state.services, "zalo", None)
         if handler is not None:
             handler.start()
+        monitor = app.state.health
         try:
+            if monitor:
+                monitor.start()
+                await asyncio.to_thread(monitor.initial.wait, 3)
             yield
         finally:
+            if monitor:
+                await asyncio.to_thread(monitor.stop)
             if app.state.mail_worker:
                 app.state.mail_worker.close()
             if handler is not None:
@@ -101,7 +117,7 @@ def create_app(
         lifespan=lifespan,
         dependencies=[Depends(authorize)],
         title="AI-Radar",
-        version="0.8.0",
+        version=VERSION,
         debug=False,
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/v1/docs" if config.docs_enabled else None,
@@ -145,6 +161,15 @@ def create_app(
         )
     elif identity and identity.path.exists():
         identity.check_mode(False)
+    app.state.metrics = metrics or PROCESS
+    app.state.metrics_enabled = (
+        metrics_enabled
+        if metrics_enabled is not None
+        else os.getenv("METRICS_ENABLED", "true").lower() in ("true", "1", "yes")
+    )
+    app.include_router(
+        ops_router, responses={code: {"model": ApiError} for code in (401, 403, 404, 503)}
+    )
     app.state.web_config = config
     app.state.accounts = accounts
     app.include_router(
@@ -155,6 +180,7 @@ def create_app(
     app.include_router(accounts_router)
     app.state.identity = identity
     app.state.services = services
+    app.state.health = services.health if services else None
     app.state.admin_writes = bool(config.username)
     app.include_router(
         admin_router,
@@ -196,7 +222,7 @@ def create_app(
     @app.exception_handler(Exception)
     async def safe_error(request: Request, error: Exception):
         # Do not log URLs, authorization, request bodies or exception payloads.
-        logging.getLogger(__name__).error("API operation failed (%s)", type(error).__name__)
+        logging.getLogger(__name__).error("API operation failed")
         code = (
             400
             if isinstance(error, InvalidQueryError)
@@ -207,7 +233,7 @@ def create_app(
         return JSONResponse(
             {"detail": "Invalid query" if code == 400 else "Service unavailable"},
             code,
-            headers={"Cache-Control": "no-store"},
+            headers={"Cache-Control": "no-store", "X-Request-ID": request.state.request_id},
         )
 
     app.add_middleware(SecurityBoundary, config=config, accounts=accounts)
@@ -215,9 +241,12 @@ def create_app(
         CORSMiddleware,
         allow_origins=[config.public_origin] if accounts else config.origins,
         allow_credentials=True,
+        expose_headers=["X-Request-ID"],
         allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Content-Type", "X-CSRF-Token" if accounts else "Authorization"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
     app.add_middleware(CallbackPrivacy)
+    app.add_middleware(Monitoring, registry=app.state.metrics)
+    app.add_middleware(LocalLiveness)
     return app

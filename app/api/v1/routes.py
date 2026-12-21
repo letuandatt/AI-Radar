@@ -4,7 +4,7 @@ import asyncio
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
 from app.api.dependencies import limit_search, principal, read_scope, write_guard
@@ -12,6 +12,8 @@ from app.api.v1.models import DigestView, SchemaField, SearchRequest, Status, UI
 from app.models.read_scope import ReadScope, public_link, scoped
 from app.services.identity.reviews import reviewed
 from app.services.knowledge.models import ManualAddError, ManualAddRequest, ManualAddResult
+from app.services.ops.health import PublicReadiness
+from app.services.ops.health import Status as ReadinessStatus
 from app.services.repository.browse_models import BrowseDetail, BrowsePage, BrowseQuery
 from app.services.repository.query_models import RepositoryStatistics, SourceHealth
 from app.services.retrieval.retrieval_models import RetrievalResponse
@@ -33,11 +35,19 @@ async def health() -> Status:
     return Status(status="ok")
 
 
-@router.get("/ready", operation_id="getReadiness", response_model=Status)
-async def ready(request: Request) -> Status:
-    """Probe repository reads without claiming pipeline health."""
-    await asyncio.to_thread(services(request).browse.access.get_statistics)
-    return Status(status="ready")
+@router.get(
+    "/ready",
+    operation_id="getReadiness",
+    response_model=PublicReadiness,
+    responses={503: {"model": PublicReadiness}},
+)
+async def ready(request: Request, response: Response) -> PublicReadiness:
+    """Read the latest bounded snapshot without contacting a dependency."""
+    monitor = request.app.state.health
+    status: ReadinessStatus = monitor.report().status if monitor else "unavailable"
+    if status == "unavailable":
+        response.status_code = 503
+    return PublicReadiness(status=status)
 
 
 @router.get("/statistics", operation_id="getStatistics", response_model=RepositoryStatistics)
@@ -152,7 +162,9 @@ def check_search(request: Request, method: str) -> None:
     engine = services(request).retrieval
     if engine is None:
         raise HTTPException(503, "Retrieval unavailable")
-    if actor and method == "keyword" and not engine.keyword_ready:
+    monitor = request.app.state.health
+    offline = monitor and any(c.name == "bm25" and not c.healthy for c in monitor.report().checks)
+    if actor and method == "keyword" and (not engine.keyword_ready or offline):
         raise HTTPException(503, "Keyword index unavailable. Rebuild BM25 locally.")
     limit_search(request)
 

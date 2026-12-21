@@ -14,7 +14,7 @@ from app.services.repository.browse_models import BrowseQuery
 class Status(BaseModel):
     """API status, not acquisition pipeline health."""
 
-    status: Literal["ok", "ready"]
+    status: Literal["ok"]
 
 
 class ApiError(BaseModel):
