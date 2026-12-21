@@ -11,7 +11,7 @@
 ## Thiết lập thường nhầm
 
 - `WEB_PUBLIC_ORIGIN` gồm scheme, host và cổng của trình duyệt, không có path. `WEB_ALLOWED_HOSTS` chỉ chứa hostname. Trong accounts, API vẫn nghe loopback. Với HTTPS, dùng một origin và trusted proxy.
-- `RSS_SOURCES`, `GITHUB_REPOSITORIES` và `HF_SOURCES` khai báo đầu vào ở native. `WEB_PUBLIC_SOURCES` chọn nội dung cho web. `MCP_ALLOWED_SOURCE_NAMES` là danh sách riêng. Không có biến nào trong hai danh sách công khai tự thu thập tin.
+- `RSS_SOURCES`, `GITHUB_REPOSITORIES` và `HF_SOURCES` khai báo đầu vào ở native và [HTTPS](../../Operations/Runbook.md#operating-gates). `WEB_PUBLIC_SOURCES` chọn nội dung cho web. `MCP_ALLOWED_SOURCE_NAMES` là danh sách riêng. Không có biến nào trong hai danh sách công khai tự thu thập tin.
 - `ACQUISITION_SCHEDULE_ENABLED` điều khiển đăng ký lịch. `ACQUISITION_RUN_ON_STARTUP` cho phép thêm lượt thu thập ban đầu. `KNOWLEDGE_UPDATE_ENABLED` nối xử lý vào job đến hạn.
 - Đặt `LLM_FALLBACK_PROVIDERS=[]` để tắt dự phòng. `EMBEDDING_PROVIDER` chọn đường vector riêng. Địa chỉ localhost luôn tính từ tiến trình gọi.
 - Giữ `COHERE_API_KEY` và `QDRANT_API_KEY` trong ví dụ native dù có thể để rỗng khi không dùng. Không thêm tùy ý biến native vào profile HTTPS có allowlist.

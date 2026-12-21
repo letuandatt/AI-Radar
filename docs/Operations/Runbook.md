@@ -112,9 +112,19 @@ open its own compatible frozen data.
 Keep one application replica and one scheduler owner. Both CI preview jobs are
 manual dry-runs. Keep acquisition disabled for fixtures. To arm the persistent
 scheduler, explicitly enable ACQUISITION_SCHEDULE_ENABLED after reviewing
-sources, budgets, lock ownership and state storage. The current production
-allowlist excludes native feed lists and discovery flags. Verify how the source
-registry is populated before expecting new articles. Observe a scheduled job
+sources, budgets, lock ownership and state storage. Use the JSON formats in
+[.env.production.example](../../.env.production.example) for RSS, GitHub and
+Hugging Face. Replace empty values in place. Use reviewed public HTTPS feeds,
+check redirects and enforce network egress restrictions separately. Preflight
+checks URL syntax and literal addresses without resolving DNS. Keep any
+`GITHUB_TOKEN` or `HF_TOKEN` in the private file with read-only access.
+
+Scheduling requires at least one input or explicit `GITHUB_DISCOVERY_ENABLED=true`
+or `HF_DISCOVERY_ENABLED=true`. GitHub accepts `GITHUB_DISCOVERY_TOPICS` (JSON list),
+`GITHUB_DISCOVERY_MIN_STARS` (nonnegative) and `GITHUB_DISCOVERY_TRENDING_SINCE`
+(daily, weekly or monthly). HF accepts positive `HF_DISCOVERY_PAPERS_LIMIT`,
+`HF_DISCOVERY_TRENDING_LIMIT` and optional `HF_DISCOVERY_PAPERS_DATE` (YYYY-MM-DD).
+Approve publication separately with `WEB_PUBLIC_SOURCES`. Observe a scheduled job
 with no web traffic and verify no duplicate after restart.
 
 The [deployment validator](../../scripts/validate_deployment.py) rejects registration,

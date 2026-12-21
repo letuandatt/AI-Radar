@@ -1,6 +1,7 @@
 """Fail closed before pulling a release. Never print rendered Compose or exceptions."""
 
 import argparse
+import ipaddress
 import json
 import os
 import platform
@@ -9,6 +10,7 @@ import shutil
 import sqlite3
 import stat
 import subprocess
+from datetime import date, time
 from pathlib import Path
 
 PRIVATE = Path(".deploy")
@@ -44,6 +46,107 @@ def release_images(data, arch=ARCH):
         for service in IMAGES:
             require(re.fullmatch(DIGEST, data["images"][cpu][service]), "digest")
     return {name: repo + "@" + data["images"][arch][name] for name, repo in IMAGES.items()}
+
+
+SOURCE_FIELDS = {
+    "RSS_SOURCES": {"name", "url"},
+    "GITHUB_REPOSITORIES": {"name", "owner", "repo"},
+    "HF_SOURCES": {"name", "resource_id", "source_type"},
+}
+DISCOVERY_FLAGS = {"GITHUB_DISCOVERY_ENABLED", "HF_DISCOVERY_ENABLED"}
+DISCOVERY_LIMITS = {
+    "GITHUB_DISCOVERY_MIN_STARS": 0,
+    "HF_DISCOVERY_PAPERS_LIMIT": 1,
+    "HF_DISCOVERY_TRENDING_LIMIT": 1,
+}
+SOURCE_TOKENS = ("GITHUB_TOKEN", "HF_TOKEN")
+
+
+def check_feed(value):
+    from pydantic import HttpUrl
+
+    url = HttpUrl(value)
+    host = (url.host or "").strip("[]").rstrip(".")
+    require(
+        url.scheme == "https"
+        and not url.username
+        and not url.password
+        and not re.search(r"[\s\\]", value)
+        and not url.fragment,
+        "feed URL",
+    )
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        require(
+            "." in host and not host.endswith((".local", ".localhost", ".internal")), "feed host"
+        )
+    else:
+        require(address.is_global and not address.is_multicast, "feed address")
+
+
+def acquisition(env):
+    """Validate the private input registries independently of the web publication policy."""
+    configured = False
+    segment = r"(?!\.{1,2}$)[a-zA-Z0-9_.-]+"
+    for key, fields in SOURCE_FIELDS.items():
+        entries = json.loads(env.get(key, "[]"))
+        require(isinstance(entries, list), "source list")
+        names = set()
+        for item in entries:
+            require(
+                isinstance(item, dict)
+                and item.keys() == fields
+                and all(
+                    isinstance(v, str) and v and v == v.strip() and v.isprintable()
+                    for v in item.values()
+                ),
+                "source fields",
+            )
+            require(item["name"] not in names, "duplicate source")
+            names.add(item["name"])
+            if key == "RSS_SOURCES":
+                check_feed(item["url"])
+            elif key == "GITHUB_REPOSITORIES":
+                require(
+                    re.fullmatch(r"[a-zA-Z0-9-]+", item["owner"])
+                    and re.fullmatch(segment, item["repo"]),
+                    "repository",
+                )
+            else:
+                parts = item["resource_id"].split("/")
+                require(
+                    item["source_type"] in {"dataset", "model"}
+                    and len(parts) <= 2
+                    and all(re.fullmatch(segment, part) for part in parts),
+                    "HF source",
+                )
+            configured = True
+    for flag in DISCOVERY_FLAGS:
+        require(env.get(flag, "false") in {"true", "false"}, "discovery flag")
+        configured |= env.get(flag) == "true"
+    for key, minimum in DISCOVERY_LIMITS.items():
+        if key in env:
+            require(
+                re.fullmatch("[0-9]+", env[key]) and int(env[key]) >= minimum, "discovery limit"
+            )
+    topics = json.loads(env.get("GITHUB_DISCOVERY_TOPICS", "[]"))
+    require(
+        isinstance(topics, list)
+        and all(isinstance(t, str) and re.fullmatch("[a-z0-9-]+", t) for t in topics),
+        "discovery topics",
+    )
+    require(
+        env.get("GITHUB_DISCOVERY_TRENDING_SINCE", "weekly") in {"daily", "weekly", "monthly"},
+        "trending period",
+    )
+    if "HF_DISCOVERY_PAPERS_DATE" in env:
+        day = env["HF_DISCOVERY_PAPERS_DATE"]
+        require(date.fromisoformat(day).isoformat() == day, "paper date")
+    if "ACQUISITION_SCHEDULE_TIME" in env:
+        clock = env["ACQUISITION_SCHEDULE_TIME"]
+        require(re.fullmatch(r"\d\d:\d\d(:\d\d)?", clock) and time.fromisoformat(clock), "schedule")
+    require(env["ACQUISITION_SCHEDULE_ENABLED"] == "false" or configured, "schedule needs inputs")
 
 
 def credentials(env):
@@ -95,6 +198,13 @@ def credentials(env):
         "jobs",
     )
     allowed = set(fixed) | {
+        *SOURCE_FIELDS,
+        *DISCOVERY_FLAGS,
+        *DISCOVERY_LIMITS,
+        *SOURCE_TOKENS,
+        "GITHUB_DISCOVERY_TOPICS",
+        "GITHUB_DISCOVERY_TRENDING_SINCE",
+        "HF_DISCOVERY_PAPERS_DATE",
         "RADAR_HOST",
         "WEB_ALLOWED_HOSTS",
         "WEB_ORIGINS",
@@ -123,7 +233,8 @@ def credentials(env):
         "QDRANT_API_KEY",
     }
     require(set(env) <= allowed, "unexpected overrides")
-    keys = ["QDRANT_API_KEY", "WEB_CSRF_SECRET"]
+    acquisition(env)
+    keys = ["QDRANT_API_KEY", "WEB_CSRF_SECRET", *(k for k in SOURCE_TOKENS if env.get(k))]
     fallback = json.loads(env["LLM_FALLBACK_PROVIDERS"])
     require(isinstance(fallback, list), "providers")
     chain = [env["LLM_PRIMARY_PROVIDER"], *fallback]
