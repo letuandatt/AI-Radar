@@ -166,7 +166,19 @@ def test_cached_raw_articles_reach_patterns_with_real_processing(tmp_path, monke
         return content_output() if schema is ContentAnalysisOutput else describe(prompt, schema)
 
     provider.structured_chat.side_effect = respond
-    initializer = SimpleNamespace(sqlite_store=store)
+    from app.storage.search.bm25_index import BM25Index
+
+    initializer = SimpleNamespace(
+        sqlite_store=store,
+        bm25_index=BM25Index(tmp_path / "index.pkl"),
+        qdrant_store=MagicMock(),
+        embedding_provider=MagicMock(),
+    )
+    initializer.embedding_provider.embed_batch.side_effect = lambda texts: [
+        [0.1, 0.2] for _ in texts
+    ]
+    initializer.embedding_provider.get_dimensions.return_value = 2
+    initializer.qdrant_store.upsert_points.side_effect = len
     articles = [
         RawArticle(
             title=f"AI Research Publication {i}",
@@ -197,5 +209,11 @@ def test_cached_raw_articles_reach_patterns_with_real_processing(tmp_path, monke
         assert provider.structured_chat.call_count == 5
         replay = run_knowledge_update(acquired, processing)
         assert replay.skipped_objects == 2
+        assert result.objects_indexed == 2 and not result.index_sync_failed
+        initializer.qdrant_store.upsert_points.assert_called_once()
+        points = initializer.qdrant_store.upsert_points.call_args.args[0]
+        assert {p.id for p in points} == {obj.id for obj in store.get_all()}
+        assert initializer.bm25_index.search("publication")
+        assert BM25Index(tmp_path / "index.pkl").load() == 2
     finally:
         store.close()

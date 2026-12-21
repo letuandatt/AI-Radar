@@ -61,6 +61,7 @@ class ProcessingPipeline:
         batch_extraction_stage: BatchExtractionStage | None = None,
         relevance_gate: RelevanceGate | None = None,
         extraction_batch_size: int = 50,
+        flush_indexes: Callable[[], int] | None = None,
     ) -> None:
         """Initialize the pipeline with its stage implementations.
 
@@ -77,6 +78,7 @@ class ProcessingPipeline:
             relevance_gate: Optional deterministic pre-LLM filter (C1) —
                 applied between normalization and extraction in run_async().
             extraction_batch_size: Chunk size for bounded batch extraction.
+            flush_indexes: Publish committed writes after each acquisition cycle.
         """
         if extraction_stage is None and batch_extraction_stage is None:
             raise ValueError(
@@ -92,6 +94,11 @@ class ProcessingPipeline:
         self._state = state_service
         self._relevance_gate = relevance_gate
         self._extraction_batch_size = extraction_batch_size
+        self._flush_indexes = flush_indexes
+
+    def flush_indexes(self) -> int:
+        """Drain pending work even if this cycle processed no new articles."""
+        return self._flush_indexes() if self._flush_indexes else 0
 
     def run(self, raw_articles: list[RawArticle]) -> ProcessingResult:
         """Run the full processing pipeline on a batch of articles (sync).

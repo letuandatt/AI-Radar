@@ -11,7 +11,7 @@
 | Đăng ký và gửi | Giả lập | Có điều kiện, mặc định đóng đăng ký | Tắt bằng Compose | Validator bắt buộc tắt |
 | MCP | Không | Tiến trình độc lập, opt-in | Tắt | Tắt |
 
-Cấu hình HTTPS có danh sách biến được phép. [Validator](../../scripts/validate_deployment.py) không nhận các biến khai báo danh sách nguồn thu thập tùy ý. Bật lịch riêng lẻ không chứng minh có dữ liệu đầu vào. Phải xác minh tập nguồn thực sự được nạp và kết quả từng lượt chạy.
+Cấu hình HTTPS có danh sách biến được phép. [Validator](../../scripts/validate_deployment.py) kiểm tra riêng danh sách RSS, GitHub, Hugging Face và các tùy chọn discovery. Muốn bật lịch phải cấu hình ít nhất một nguồn hoặc bật discovery. Phải xác minh tập nguồn thực sự được nạp và kết quả từng lượt chạy.
 
 ## Nghiệp vụ đã có
 

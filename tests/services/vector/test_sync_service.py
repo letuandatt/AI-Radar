@@ -194,6 +194,7 @@ class TestFullReindex:
 
         # Mock embedding provider
         mock_provider = MagicMock()
+        mock_provider.get_dimensions.return_value = 768
         mock_provider.embed_batch.return_value = [
             [0.1] * 768,
             [0.2] * 768,
@@ -241,6 +242,7 @@ class TestFullReindex:
 
         # Embed batch returns one vector per input text
         mock_provider = MagicMock()
+        mock_provider.get_dimensions.return_value = 768
         mock_provider.embed_batch.side_effect = lambda texts: [[0.1] * 768 for _ in texts]
 
         # Context builder returns one CCH text per object

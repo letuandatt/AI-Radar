@@ -26,6 +26,7 @@ flowchart TD
   A --> F["account_feedback"]
   A --> Q["chat_quota"]
   K["knowledge_objects"] --> F
+  K --> Q["pending_index_updates"]
   K --> C["content_analyses"]
   K --> I["importance_scores"]
   C --> D["daily_digests"]
@@ -39,6 +40,7 @@ Sơ đồ biểu diễn quan hệ logic. Một số đầu vào được đóng 
 
 | Nhóm bảng | Vai trò và vòng đời |
 | --- | --- |
+| `pending_index_updates` | Mỗi ID bài có tối đa một yêu cầu đồng bộ. Một thay đổi mới tạo số thứ tự mới để lần xác nhận cũ không xóa nhầm. Xem [cách phục hồi](../Architecture/03_Runtime/data_flow.md#xử-lý-lệch-chỉ-mục) |
 | `content_analyses`, `cross_source_groups`, `discovered_patterns`, `pattern_snapshots` | Kết quả từng bài, nhóm và lịch sử mẫu. Giữ ID nguồn để đối chiếu |
 | `trend_runs`, `trend_snapshots`, `importance_scores` | Các lượt tính xu hướng và điểm quan trọng. Điểm quan trọng khác độ liên quan trong metadata |
 | `insight_runs`, `insights`, `intelligence_documents` | Insight, bằng chứng và tài liệu tổng hợp dùng làm đầu vào bản tin |

@@ -35,5 +35,7 @@ class ProcessingResult(BaseModel):
     failed_objects: int = Field(default=0, description="Articles that failed processing")
     skipped_objects: int = Field(default=0, description="Articles skipped (already stored)")
     filtered_objects: int = Field(default=0, description="Articles rejected by the relevance gate")
+    objects_indexed: int = Field(default=0, description="Confirmed vector writes including retries")
+    index_sync_failed: bool = Field(default=False, description="Index updates remain pending")
     processing_duration: float = Field(..., description="Total processing time in seconds")
     errors: list[dict[str, Any]] = Field(default_factory=list, description="List of error details")

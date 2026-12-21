@@ -13,7 +13,7 @@ from app.core.utils import compute_content_hash
 from app.models.enriched_article import EnrichedArticle
 from app.services.knowledge.object_builder import ObjectBuilder
 from app.services.knowledge.object_validator import KnowledgeObjectValidator
-from app.storage.knowledge.knowledge_store import KnowledgeStore
+from app.storage.knowledge.knowledge_store import ObjectWriter
 
 logger = get_logger(__name__)
 
@@ -69,7 +69,7 @@ class KnowledgeObjectAssembler:
     """Orchestrates the full assembly pipeline: build → validate → persist.
 
     This service wires together ObjectBuilder, KnowledgeObjectValidator,
-    and KnowledgeStore to provide a single entry point for processing
+    and ObjectWriter to provide a single entry point for processing
     enriched articles into persisted knowledge objects.
 
     Persistence is performed per object so that the outcome of every single
@@ -90,14 +90,14 @@ class KnowledgeObjectAssembler:
         self,
         builder: ObjectBuilder,
         validator: KnowledgeObjectValidator,
-        store: KnowledgeStore,
+        store: ObjectWriter,
     ) -> None:
         """Initialize the assembler with its dependencies.
 
         Args:
             builder: Service to construct KnowledgeObjects from EnrichedArticles.
             validator: Service to validate KnowledgeObject integrity.
-            store: Storage backend implementing the KnowledgeStore protocol.
+            store: Storage backend implementing the ObjectWriter protocol.
         """
         self._builder = builder
         self._validator = validator

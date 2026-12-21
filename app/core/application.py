@@ -200,7 +200,7 @@ def _init_acquisition() -> DefaultAcquisitionPipeline:
     def knowledge_update_job() -> bool | None:
         """Run acquisition, then forward its articles into processing (A1)."""
         acquisition_result = pipeline.run()
-        if processing_pipeline is None or not acquisition_result.articles:
+        if processing_pipeline is None:
             return None
         try:
             processing_result = run_knowledge_update(acquisition_result, processing_pipeline)
@@ -215,7 +215,7 @@ def _init_acquisition() -> DefaultAcquisitionPipeline:
             processing_result.objects_updated,
             processing_result.failed_objects,
         )
-        return processing_result.failed_objects == 0
+        return processing_result.failed_objects == 0 and not processing_result.index_sync_failed
 
     job = Job(
         job_id="acquisition_pipeline",

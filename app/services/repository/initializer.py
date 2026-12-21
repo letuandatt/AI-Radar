@@ -181,7 +181,7 @@ class RepositoryInitializer:
     # Main Initialization
     # ------------------------------------------------------------------
 
-    def initialize(self) -> RepositoryState:
+    def initialize(self, *, skip_bm25_load: bool = False) -> RepositoryState:
         """Initialize all repository components.
 
         Steps:
@@ -239,7 +239,12 @@ class RepositoryInitializer:
 
         # Step 4: Initialize BM25
         try:
-            self._bm25_index = self._init_bm25()
+            # Offline repair replaces the entire corpus, even if the old file is corrupt.
+            self._bm25_index = (
+                BM25Index(index_path=self._config.bm25_index_path)
+                if skip_bm25_load
+                else self._init_bm25()
+            )
             components.append(
                 ComponentStatus(
                     name="bm25",
@@ -512,18 +517,7 @@ class RepositoryInitializer:
             logger.warning("Cannot read SQLite for BM25 rebuild: %s", e)
             return []
 
-        documents: list[BM25Document] = []
-        for obj in objects:
-            text = f"{obj.title} {obj.content_text}"
-            documents.append(
-                BM25Document(
-                    id=obj.id,
-                    text=text,
-                    content_hash=obj.content_hash,
-                    published_at=obj.published_at,
-                )
-            )
-        return documents
+        return [BM25Document.from_object(obj) for obj in objects]
 
     def _init_embedding_provider(self) -> EmbeddingProvider:
         """Initialize embedding provider using factory."""

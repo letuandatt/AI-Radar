@@ -3,8 +3,10 @@
 Implements keyword-based search using the BM25 algorithm (rank_bm25 library).
 """
 
+import os
 import pickle
 import re
+import tempfile
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -13,6 +15,7 @@ from pathlib import Path
 from rank_bm25 import BM25Okapi  # type: ignore[import-untyped]
 
 from app.core.logger import get_logger
+from app.models.knowledge_object import KnowledgeObject
 
 logger = get_logger(__name__)
 
@@ -25,6 +28,10 @@ class BM25Document:
     text: str
     content_hash: str
     published_at: datetime | None = None
+
+    @classmethod
+    def from_object(cls, obj: KnowledgeObject) -> "BM25Document":
+        return cls(obj.id, f"{obj.title} {obj.content_text}", obj.content_hash, obj.published_at)
 
 
 @dataclass(frozen=True)
@@ -239,8 +246,16 @@ class BM25Index:
         save_path.parent.mkdir(parents=True, exist_ok=True)
 
         with self._lock:
-            with open(save_path, "wb") as f:
-                pickle.dump(self._documents, f)
+            stream = tempfile.NamedTemporaryFile(dir=save_path.parent, delete=False)
+            temporary = Path(stream.name)
+            try:
+                with stream:
+                    pickle.dump(self._documents, stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                temporary.replace(save_path)
+            finally:
+                temporary.unlink(missing_ok=True)
 
         logger.info("BM25 index saved to %s (%d docs)", save_path, len(self._documents))
         return save_path

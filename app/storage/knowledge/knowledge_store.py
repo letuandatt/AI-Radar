@@ -30,7 +30,13 @@ class SaveResult:
         return self.created + self.updated + self.skipped
 
 
-class KnowledgeStore(Protocol):
+class ObjectWriter(Protocol):
+    """Only the persistence capability needed during assembly."""
+
+    def save_objects(self, objects: list[KnowledgeObject]) -> SaveResult: ...
+
+
+class KnowledgeStore(ObjectWriter, Protocol):
     """Protocol defining the interface for KnowledgeObject storage.
 
     Implementations may use JSON files, SQLite, PostgreSQL, or any other

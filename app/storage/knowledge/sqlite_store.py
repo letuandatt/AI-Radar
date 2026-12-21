@@ -307,6 +307,7 @@ class SQLiteKnowledgeStore:
         objects: list[KnowledgeObject],
         *,
         guard: Callable[[sqlite3.Connection], None] | None = None,
+        queue_indexes: bool = False,
     ) -> SaveResult:
         """Persist KnowledgeObjects with idempotent semantics.
 
@@ -318,17 +319,33 @@ class SQLiteKnowledgeStore:
         self._check_circuit()
 
         try:
-            result = (
-                self._save_objects_with_retry(objects, guard)
-                if guard
-                else self._save_objects_with_retry(objects)
-            )
+            result = self._save_objects_with_retry(objects, guard, queue_indexes=queue_indexes)
         except sqlite3.OperationalError:
             self._circuit_breaker.record_failure()
             raise
 
         self._circuit_breaker.record_success()
         return result
+
+    def pending_index_updates(self) -> dict[str, int]:
+        """Snapshot outstanding work without holding a transaction over network calls."""
+        with self._op_lock:
+            conn = self._conn_manager.get_connection()
+            return dict(
+                conn.execute(
+                    "SELECT knowledge_id, ticket FROM pending_index_updates ORDER BY ticket"
+                )
+            )
+
+    def acknowledge_index_updates(self, tickets: list[int]) -> None:
+        """Never acknowledge a newer version queued while an older one was syncing."""
+        with self._op_lock:
+            conn = self._conn_manager.get_connection()
+            with conn:
+                conn.executemany(
+                    "DELETE FROM pending_index_updates WHERE ticket = ?",
+                    [(ticket,) for ticket in tickets],
+                )
 
     def get_by_id(self, obj_id: str, include_deleted: bool = False) -> KnowledgeObject | None:
         """Retrieve a KnowledgeObject by internal ID.
@@ -2051,18 +2068,16 @@ class SQLiteKnowledgeStore:
         self,
         objects: list[KnowledgeObject],
         guard: Callable[[sqlite3.Connection], None] | None = None,
+        queue_indexes: bool = False,
     ) -> SaveResult:
         """Retry wrapper around the atomic save operation."""
-        return (
-            self._save_objects_atomic(objects, guard)
-            if guard
-            else self._save_objects_atomic(objects)
-        )
+        return self._save_objects_atomic(objects, guard, queue_indexes=queue_indexes)
 
     def _save_objects_atomic(
         self,
         objects: list[KnowledgeObject],
         guard: Callable[[sqlite3.Connection], None] | None = None,
+        queue_indexes: bool = False,
     ) -> SaveResult:
         """Run save_objects as one serialized transaction."""
         created = 0
@@ -2086,6 +2101,8 @@ class SQLiteKnowledgeStore:
 
                     if existing is None:
                         self._insert_object(conn, obj)
+                        if queue_indexes:
+                            self._queue_index_update(conn, obj.id)
                         created += 1
                         logger.debug(
                             "Created KnowledgeObject %s (external_id=%s)",
@@ -2117,6 +2134,9 @@ class SQLiteKnowledgeStore:
                             "Skipped KnowledgeObject %s (content unchanged)",
                             obj.id,
                         )
+                        continue
+                    if queue_indexes:
+                        self._queue_index_update(conn, existing_id)
 
         logger.info(
             "save_objects completed: %d created, %d updated, %d skipped",
@@ -2130,6 +2150,13 @@ class SQLiteKnowledgeStore:
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _queue_index_update(conn: sqlite3.Connection, knowledge_id: str) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO pending_index_updates (knowledge_id) VALUES (?)",
+            (knowledge_id,),
+        )
 
     def _find_existing_identity(
         self,

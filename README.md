@@ -277,9 +277,11 @@ knowledge, and runs analysis. It can invoke your configured LLM providers.
 `--max-articles` limits inputs selected after fetching. `--limit` caps new
 content analyses. Group and pattern calls can still use the full time window.
 Restart `python -m app.main` afterward and refresh the frontend.
-Batch persistence goes through SQLite. Check keyword and vector results
-separately before relying on chat. An existing BM25 file can be stale.
-See [index consistency](docs/Architecture/03_Runtime/data_flow.md).
+Batch writes queue search updates in SQLite. Each cycle with pending work
+refreshes BM25 and upserts changed vectors. On index failure the CLI returns
+1 (partial) and the next update retries unfinished work, even with no new input.
+Analysis-only runs skip this step. For older data, see
+[offline index repair](docs/Architecture/03_Runtime/data_flow.md#xử-lý-lệch-chỉ-mục).
 The digest archive remains empty until a separate digest workflow saves an edition.
 
 ### Daily digest delivery on a separately configured host
