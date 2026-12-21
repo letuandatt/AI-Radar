@@ -36,7 +36,7 @@ git diff --exit-code -- web/src/api
 
 - [container.yml](../../.github/workflows/container.yml) lọc theo đường dẫn và hỗ trợ chạy thủ công. Kiểm tra build context, image app/proxy, browser, HTTPS riêng, backup mã hóa và phục hồi trên Ubuntu AMD64 và ARM64. Thay đổi chỉ ở Markdown tài liệu không tự kích hoạt workflow này.
 - [qa_prompt_tests.yml](../../.github/workflows/qa_prompt_tests.yml) chạy theo thay đổi prompt, QA và các đường dẫn đã khai báo trên Windows và Linux.
-- [Knowledge Update](../../.github/workflows/knowledge_update.yml) và [Daily Digest](../../.github/workflows/daily_digest.yml) là thao tác thủ công dry-run. Thành công chỉ chứng minh CLI nhận kế hoạch. `update_knowledge` nạp [Settings trước dry-run](../Architecture/03_Runtime/knowledge_update_pipeline.md#ví-dụ-an-toàn). Workflow Knowledge Update hiện chưa truyền ba biến bắt buộc nên có thể lỗi trên runner sạch.
+- [Knowledge Update](../../.github/workflows/knowledge_update.yml) và [Daily Digest](../../.github/workflows/daily_digest.yml) là thao tác thủ công dry-run. Thành công chỉ chứng minh CLI nhận kế hoạch. Xem [phạm vi kiểm tra trên runner sạch](../Architecture/03_Runtime/knowledge_update_pipeline.md#ví-dụ-an-toàn).
 - Kiểm tra phụ thuộc thật phải ghi rõ precondition và ca bỏ qua. Kết quả mock không xác nhận OAuth, gửi thư, giá mô hình, máy dự phòng độc lập hoặc tải trong 24 giờ.
 
 [Ghi bằng chứng phát hành](../Operations/ReleaseChecklist.md).

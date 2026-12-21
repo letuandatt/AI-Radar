@@ -51,17 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.max_articles and args.analysis_only:
         parser.error("--max-articles does not apply to --analysis-only")
 
-    from app.config.settings import get_settings
-    from app.core.logger import get_logger, initialize_logging
-
-    initialize_logging()
-    settings = get_settings()
-    logger = get_logger("scripts.update_knowledge")
     if args.dry_run:
         print("DRY RUN — repository (SQLite + Qdrant + BM25), shared llm_chain")
         input_label = "existing SQLite" if args.analysis_only else args.input_json or "live sources"
         print(f"Input: {input_label}")
-        print(f"SQLite: {settings.sqlite_path}; provider: {settings.llm_primary_provider}")
+        print("Configuration is checked only on execution.")
         print(f"Content limit: {args.limit}; skip content: {args.skip_content}")
         print(f"Group window: {args.group_days}d; pattern window: {args.pattern_days}d")
         print("Group/pattern input uses the whole window; --limit does not cap description calls.")
@@ -70,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from pydantic import TypeAdapter
 
+    from app.config.settings import get_settings
+    from app.core.logger import get_logger, initialize_logging
     from app.core.run_metrics import RunMetrics
     from app.models.article import RawArticle
     from app.models.result import AcquisitionResult
@@ -84,6 +80,10 @@ def main(argv: list[str] | None = None) -> int:
         create_llm_chain,
         initialize_knowledge_repository,
     )
+
+    initialize_logging()
+    settings = get_settings()
+    logger = get_logger("scripts.update_knowledge")
 
     run = RunMetrics.start("analysis" if args.analysis_only else "knowledge_update")
     with run.context():

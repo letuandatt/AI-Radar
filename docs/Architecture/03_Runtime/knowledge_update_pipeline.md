@@ -29,7 +29,7 @@ python -m scripts.update_knowledge --dry-run --max-articles 5 --limit 5
 python -m scripts.update_knowledge --analysis-only --skip-content --dry-run
 ```
 
-`update_knowledge --dry-run` nạp Settings trước khi in kế hoạch. Từ checkout mới, chuẩn bị [file .env native](../../../README.md#configure-the-backend) trước. Kể cả khi không dùng khóa, cần khai báo `COHERE_API_KEY=`, `QDRANT_API_KEY=` và `QDRANT_URL=http://127.0.0.1:6333`. Lệnh này không kết nối Qdrant hay gọi mô hình.
+`update_knowledge --dry-run` kiểm tra tham số và in kế hoạch ngay cả trên runner sạch. Lệnh này không đọc `.env`, tệp đầu vào hay kho dữ liệu. Khi chạy thật, chuẩn bị [file .env native](../../../README.md#configure-the-backend) và kiểm tra kết nối riêng.
 
 Trước khi chạy thật, dừng writer cạnh tranh, kiểm tra nguồn, model, đường dẫn DB và chi phí. `--input-json` nhận danh sách RawArticle, loại trừ `--analysis-only`. `--max-articles` giới hạn số bài được chọn sau thu thập, `--limit` giới hạn phân tích nội dung mới. Các bước tổng hợp có thể gọi thêm mô hình.
 
