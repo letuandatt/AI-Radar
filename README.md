@@ -1,25 +1,66 @@
+<div align="center">
+
 # AI-Radar
 
-AI-Radar turns AI news, research feeds and repository updates into a searchable
-collection. Read a story, ask a question with citations, or browse a saved
-daily digest. One installation can serve guests, readers and administrators.
+### Knowledge Intelligence System for AI Research
 
+<div align="center">Automatically collect, process, organize, and retrieve AI knowledge through Daily Intelligence</div>
+<div align="center">and Semantic Question Answering.</div>
+
+<div style="margin-top: 20px;">
+
+![Status](https://img.shields.io/badge/Status-1.0.0%20Candidate-orange)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Architecture](https://img.shields.io/badge/Architecture-Modular%20Monolith-lightgrey)
 
-**1.0.0 candidate** · HTTP API v1 · Single-host deployment.
-The [release checklist](docs/Operations/ReleaseChecklist.md) covers outstanding
-operational checks. A version string alone does not indicate a live rollout.
+</div>
+</div>
 
-[Get started](#getting-started) · [Documentation](docs/README.md) · [API](docs/API.md) · [Accounts](docs/Accounts.md) · [Deploy](docs/Deployment.md)
+---
 
-## Product tour
+# 🚀 Overview
+
+AI-Radar is a **Knowledge Intelligence System** for following AI research, news, and open-source projects. It collects updates from the sources you choose and organizes them into a searchable collection.
+
+- 📬 **Daily AI Intelligence Digest** — catch up on a day’s highlights in a saved edition.
+- 🔍 **Semantic Question Answering (RAG)** — ask about a topic and open the sources behind the answer.
+- 📚 **Long-term Knowledge Base** — revisit articles and project updates across sources.
+
+The project follows a **Documentation-First** approach. The [release checklist](docs/Operations/ReleaseChecklist.md) tracks the remaining operational checks for the 1.0.0 candidate.
+
+---
+
+# ❓ Why AI-Radar?
+
+A single model release can appear in several places on the same day.
+
+- A research team publishes a paper through an RSS feed.
+- Developers discuss implementation details in a GitHub issue.
+- The model and its datasets appear on Hugging Face.
+
+AI-Radar brings those updates together. You can start with a story, ask what changed, and check each claim against the original sources.
+
+---
+
+# ✨ Key Features
+
+- 🤖 Scheduled collection from RSS, GitHub, and Hugging Face
+- 🧠 Article filtering, metadata extraction, and cross-source analysis
+- 📬 Daily digests with optional email and Zalo OA delivery
+- 🔎 Keyword, vector, and hybrid search with cited answers
+- 👥 Guest access, reader accounts, and an admin dashboard
+- 📦 Single-host deployment with backup and recovery tools
+
+---
+
+# 📸 Project Preview
+
+A reading-first web experience for AI news, research, and open-source projects.
 
 ![AI-Radar news feed in dark mode](assets/images/web-feed-dark.png)
 
-> Screenshots show the current interface with illustrative fixture articles,
-> not live news or ingestion results. The artwork is decorative.
+> Screenshots use sample articles to illustrate the interface. The artwork is decorative.
 
 <details>
 <summary>Light theme and mobile preview</summary>
@@ -30,64 +71,103 @@ operational checks. A version string alone does not indicate a live rollout.
 
 </details>
 
-| Page | What to try in accounts mode |
-| --- | --- |
-| Feed and Explore | Open `/`, filter `/knowledge` by source, then follow an article to its original URL. Guests can search by keyword. |
-| Ask AI | Sign in to ask about your collection or pin a story as K1. Open a citation to check the source. |
-| Daily digest | Read reviewed editions at `/digest`. Viewing the archive never generates or sends a digest. |
-| Your space | At `/settings` manage your profile, password and digest preference. Registration and email consent are separate choices. |
-| Admin | At `/admin` inspect model usage, deliveries and integrations. Manage access at `/admin/accounts`. Administrators can add a public article URL when Groq is configured. |
+The web interface currently includes:
 
-The home page opens as a reader. In accounts mode the operator chooses which
-sources guests and users can read. **An empty public list hides every source**
-from these readers, even if an Admin sees articles. Registration starts closed.
+- **The feed** opens at `/`. Browse featured stories and filter by source category.
+- **Explore** lets you search by keyword at `/knowledge`, filter by source, and open the original article.
+- **Daily digest** shows reviewed editions at `/digest`. Opening the archive never generates or sends a digest.
+- **Ask AI** lets signed-in readers ask about the collection or pin an article as K1 with **Ask AI about this**. Open any citation to check its source.
+- **Your space** at `/settings` includes theme, chat response mode, profile, password, and digest preferences.
+- **Admin dashboard** at `/admin` shows model usage, deliveries, and integrations. Administrators can manage accounts at `/admin/accounts` and add public article URLs when Groq is configured.
 
-## How it works
+In accounts mode, guests can browse before signing in. **An empty public source list hides every source** from guests and readers, even if an administrator sees articles. Registration starts closed. Signing up and consenting to email are separate choices.
+
+Run the interface locally using [Getting Started](#-getting-started).
+
+---
+
+# 🏗 High-Level Workflow
 
 ```mermaid
-flowchart TD
-  Sources["RSS · GitHub · Hugging Face"] --> Update["Acquire and process"]
-  Update --> DB[(SQLite)]
-  DB --> Search["BM25 and Qdrant"]
-  DB --> Digest["Saved daily editions"]
-  Search --> QA["Rank and validate citations"]
-  DB --> Web["FastAPI and React reader"]
-  QA --> Web
-  Digest --> Web
-  Digest --> Delivery["Optional notifications"]
+flowchart LR
+
+A["RSS · GitHub · Hugging Face"] --> B[Knowledge Update Pipeline] --> C[(SQLite)]
+
+C --> D[Daily Intelligence]
+C --> E[BM25 and Qdrant]
+
+D --> F[Web Reader]
+D --> G[Optional Email and Zalo OA]
+
+E --> H[Question Answering]
+H --> F
 ```
 
-| Layer | Implementation |
+For the complete architecture, see the [**Architecture Documentation**](docs/Architecture/README.md).
+
+---
+
+# 📚 Documentation
+
+The project documentation is organized into dedicated document sets.
+
+| Document | Description |
 | --- | --- |
-| Collection | Scheduled acquisition, batch CLI and manual URL intake |
-| Storage | SQLite for records and accounts, local BM25 for keywords, Qdrant for vectors |
-| Generation | Ollama by default or Groq, with one optional fallback. Manual Add uses Groq only |
-| Embeddings | Ollama (768 dimensions) or Cohere (1,024). Keep the collection and query model aligned |
-| Web | Python 3.12, FastAPI, Uvicorn, React, TypeScript, Vite and an OpenAPI-generated client |
-| Interfaces | Browser API, separate read-only MCP server, optional Brevo and Zalo OA integrations |
-| Deployment | Docker Compose with private storage and a same-origin proxy, manual promotion between environments |
+| 📘 [**Software Design Document (SDD)**](docs/SDD/README.md) | Requirements, system design, and data model |
+| 🏛 [**Architecture**](docs/Architecture/README.md) | Components, runtime, and operations |
+| 📝 [**Decision Log**](docs/DecisionLog/README.md) | Design rationale and architectural decisions |
+| 🔌 [**API Specification**](docs/API.md) | HTTP API v1, permissions, and webhooks |
+| 👥 [**Accounts**](docs/Accounts.md) | Access modes, account setup, and recovery |
+| 🐳 [**Deployment**](docs/Deployment.md) | Docker Compose setup, validation, and upgrades |
 
-## Getting started
+> All detailed technical documentation is located in the [**docs/**](docs/README.md) directory.
 
-| Goal | Start here |
+---
+
+# 🛠 Tech Stack
+
+| Category | Technology |
 | --- | --- |
-| Preview with fictional data | Option A with Node.js 22.12+ and npm |
-| Run Python and Vite locally | Option B with Python 3.12, Node.js, Qdrant and configured models |
-| Run the full local stack with accounts | [Docker setup and validation](docs/Deployment.md) on loopback port 8080 |
-| Prepare private HTTPS staging | [Operator runbook](docs/Operations/Runbook.md) with approved images and isolated volumes |
+| Language | Python 3.12 and TypeScript |
+| Backend | FastAPI and Uvicorn |
+| Frontend | React, Vite, and an OpenAPI-generated client |
+| AI Framework | LangChain |
+| LLM Provider | Ollama by default or Groq, with one optional fallback. Manual Add uses Groq only |
+| Embedding | Ollama (768 dimensions) or Cohere (1,024). Use the same model for indexing and queries |
+| Storage | SQLite for articles and accounts, BM25 for keywords, and Qdrant for vectors |
+| Scheduler | In-process acquisition scheduler and separate batch commands |
+| Integrations | Read-only MCP server, Brevo email, and Zalo Official Account |
+| Deployment | Docker Compose on one host with private storage, a same-origin proxy, and manual promotion |
 
-Use the same revision for the frontend and backend. For this candidate, start
-with the integrated branch. Existing installations should preserve private
-configuration files and storage before changing revisions.
+---
+
+<a name="getting-started"></a>
+
+# ⚡ Getting Started
+
+These instructions target the **AI-Radar 1.0.0 candidate** and use **Windows PowerShell**. Run the commands from the repository root unless a step changes directories.
+
+## 1. Clone the project
+
+Use the same revision for the frontend and backend. The candidate is on `develop`.
 
 ```powershell
 git clone --branch develop https://github.com/letuandatt/AI-Radar.git
 cd AI-Radar
 ```
 
-Run the following PowerShell examples from the repository root.
+Already have the repository? Preserve your private configuration files and storage before switching revisions.
 
-### Option A — UI preview
+## 2. Choose a local mode
+
+| Mode | Requirements | What you get |
+| --- | --- | --- |
+| UI preview | Node.js 22.12+ and npm | Option A with fictional data and scripted responses |
+| Local application | Node.js, Python 3.12, Qdrant, and configured models | Option B with the Python runtime, scheduler, and Vite |
+| Docker Compose | [Docker setup and validation](docs/Deployment.md) | Local stack with accounts on loopback port 8080 |
+| Private HTTPS staging | [Operator runbook](docs/Operations/Runbook.md) | Approved images and isolated volumes on a separate host |
+
+### Option A: UI preview
 
 ```powershell
 cd web
@@ -112,7 +192,9 @@ Use fictional input. The mock worker selects the preview at page load.
 Stop Vite with `Ctrl+C` before switching modes. Never use the demo to verify
 permissions or real mail delivery.
 
-### Option B — Local application with real data
+<a name="option-b--local-application-with-real-data"></a>
+
+### Option B: Local application with real data
 
 #### Prepare Python
 
@@ -284,7 +366,7 @@ Analysis-only runs skip this step. For older data, see
 [offline index repair](docs/Architecture/03_Runtime/data_flow.md#xử-lý-lệch-chỉ-mục).
 The digest archive remains empty until a separate digest workflow saves an edition.
 
-### Daily digest delivery on a separately configured host
+### Daily digest delivery
 
 Both supplied Compose profiles keep digest delivery off. The following applies
 to an approved native configuration.
@@ -331,7 +413,7 @@ without removing its storage, run `docker compose stop qdrant`.
 
 ---
 
-## Contributing and verification
+# 🧪 Contributing and Verification
 
 With the Python environment active, install the development requirements and run the checks from the repository root.
 
@@ -351,6 +433,20 @@ See [test strategy](docs/SDD/12_Testing_Strategy.md) for integration prerequisit
 and [release evidence](docs/Operations/ReleaseChecklist.md) for the pull request
 from `develop` into `main`. Deployments require a separate approval.
 
-## License
+---
 
-[MIT](LICENSE).
+# 📄 License
+
+This project is licensed under the **MIT License**.
+
+See the [`LICENSE`](LICENSE) file for details.
+
+---
+
+<div align="center">
+
+**AI-Radar**
+
+_Turning scattered AI information into structured knowledge._
+
+</div>
